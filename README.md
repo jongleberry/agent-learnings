@@ -65,6 +65,8 @@ Every write records the machine associated with the token. Its `source` requires
 
 Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
+pnpm 11's default release-age policy makes `pnpm install --frozen-lockfile` refuse lockfile entries published less than 24 hours ago. When resolving new versions, it falls back to a younger release only if no version in the range is a day old. To ship an urgent security fix sooner in source and container installs, add the fixed `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. For a direct dependency, set that exact version in `package.json`. For a transitive one, refresh the lockfile within the parent's range, or upgrade the parent to a release that allows the fix; do not use overrides. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. A global npm install of the CLI resolves dependencies on its own, so it gets the fix only from a published release whose dependency ranges require it. Remove the exception once the release is a day old.
+
 ## License
 
 [MIT](LICENSE)
