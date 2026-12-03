@@ -1,0 +1,7 @@
+{
+  "name": "agent-learnings",
+  "version": "0.1.0",
+  "description": "Search and maintain repository lessons through agent-learnings.",
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}

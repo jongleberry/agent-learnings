@@ -1,0 +1,221 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApi } from '../src/api.js';
+import type { Learning, LearningInput } from '../src/contracts.js';
+
+const id = '018f164f-2e8e-7fff-b000-000000000001';
+const targetId = '018f164f-2e8e-7fff-b000-000000000002';
+const source = { harness: 'codex', model: 'sol', sessionId: 'review-1' };
+const input: LearningInput = {
+  repository: 'vouchington/vouchington',
+  paths: ['src/a/', 'src/b.ts'],
+  title: 'Use transactions',
+  markdown: 'Run the two writes in a transaction.',
+  source,
+};
+const item: Learning = {
+  ...input,
+  id,
+  version: 1,
+  note: null,
+  archived: false,
+  machine: 'laptop',
+  links: [],
+};
+const token = 'local-fixture-token-for-test';
+
+function fixture(embed?: (query: string) => Promise<number[]>) {
+  const store = {
+    authenticate: vi.fn(async (value: string) => (value === token ? 'laptop' : null)),
+    create: vi.fn().mockResolvedValue(item),
+    get: vi.fn().mockResolvedValue(item),
+    history: vi.fn().mockResolvedValue([item]),
+    update: vi.fn().mockResolvedValue({ ...item, version: 2 }),
+    archive: vi.fn().mockResolvedValue({ ...item, version: 2, archived: true }),
+    link: vi.fn().mockResolvedValue(true),
+    search: vi.fn().mockResolvedValue([item]),
+    putEmbedding: vi.fn().mockResolvedValue(undefined),
+  };
+  const app = createApi(store, embed);
+  const request = async (method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  return { store, app, request };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('REST contract', () => {
+  it('exposes health and requires a valid machine token on API routes', async () => {
+    const { app, request, store } = fixture();
+    expect(await (await app.request('/health')).json()).toEqual({ status: 'ok' });
+    expect((await app.request('/v1/search')).status).toBe(401);
+    expect(store.authenticate).not.toHaveBeenCalled();
+    const revocable = await app.request('/v1/search', {
+      headers: { authorization: 'Bearer neither-valid-nor-known' },
+    });
+    expect(revocable.status).toBe(401);
+    expect((await request('GET', '/v1/xyz')).status).toBe(404);
+  });
+
+  it('bounds bodies and rejects wrong media types, malformed JSON and invalid inputs', async () => {
+    const { app, request } = fixture();
+    const authorization = `Bearer ${token}`;
+    const endpoint = '/v1/learnings';
+    const text = await app.request(endpoint, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'text/plain' },
+      body: 'x',
+    });
+    expect(text.status).toBe(415);
+    const malformed = await app.request(endpoint, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: '{',
+    });
+    expect(malformed.status).toBe(400);
+    const oversized = await request('POST', endpoint, { ...input, markdown: 'x'.repeat(131072) });
+    expect(oversized.status).toBe(413);
+    const invalidPaths = await Promise.all(
+      ['../private', '/absolute', 'src\\bad', 'src//double', '.'].map((path) =>
+        request('POST', endpoint, { ...input, paths: [path] }),
+      ),
+    );
+    expect(invalidPaths.map((result) => result.status)).toEqual([400, 400, 400, 400, 400]);
+    const empty = await request('POST', endpoint, { ...input, markdown: ' ' });
+    expect(empty.status).toBe(400);
+  });
+
+  it('returns suggestions, excludes the created ID and attributes the authenticated machine', async () => {
+    const embed = vi.fn().mockResolvedValue([1, 2]);
+    const { request, store } = fixture(embed);
+    const similar = { ...item, id: targetId };
+    store.search.mockResolvedValue([similar]);
+    const result = await request('POST', '/v1/learnings', {
+      ...input,
+      repository: 'Vouchington/Vouchington',
+    });
+    expect(result.status).toBe(201);
+    expect(await result.json()).toEqual({
+      learning: item,
+      similar: [similar],
+      similarity: 'hybrid',
+    });
+    expect(store.create).toHaveBeenCalledWith(input, 'laptop');
+    expect(store.putEmbedding).toHaveBeenCalledWith(id, 1, [1, 2]);
+    expect(store.search).toHaveBeenCalledWith(
+      { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
+      [1, 2],
+    );
+  });
+
+  it('keeps a committed creation available when provider or suggestions fail', async () => {
+    const { request, store } = fixture(vi.fn().mockRejectedValue(new Error('offline')));
+    const first = await request('POST', '/v1/learnings', input);
+    expect(await first.json()).toMatchObject({ similarity: 'keyword-only' });
+    expect(store.putEmbedding).not.toHaveBeenCalled();
+    store.search.mockRejectedValueOnce(new Error('down'));
+    const second = await request('POST', '/v1/learnings', input);
+    expect(second.status).toBe(201);
+    expect(await second.json()).toEqual({ learning: item, similar: [], similarity: 'unavailable' });
+  });
+
+  it('reads a learning and its history, and distinguishes missing records', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    expect(await (await request('GET', endpoint)).json()).toEqual(item);
+    expect(await (await request('GET', `${endpoint}/history`)).json()).toEqual([item]);
+    store.get.mockResolvedValueOnce(null);
+    expect((await request('GET', endpoint)).status).toBe(404);
+    store.history.mockResolvedValueOnce([]);
+    expect((await request('GET', `${endpoint}/history`)).status).toBe(404);
+  });
+
+  it('reports conflicts and does not undo a successful revision when indexing fails', async () => {
+    const { request, store } = fixture(vi.fn().mockResolvedValue([1, 2]));
+    const endpoint = `/v1/learnings/${id}`;
+    const update = { ...input, version: 1, note: 'Clarify the requirement' };
+    const result = await request('PATCH', endpoint, update);
+    expect(await result.json()).toMatchObject({ version: 2, semanticIndexed: true });
+    expect(store.update).toHaveBeenCalledWith(id, 1, input, update.note, 'laptop');
+    store.putEmbedding.mockRejectedValueOnce(new Error('write unavailable'));
+    expect(await (await request('PATCH', endpoint, update)).json()).toMatchObject({
+      version: 2,
+      semanticIndexed: false,
+    });
+    store.update.mockResolvedValueOnce(null);
+    expect((await request('PATCH', endpoint, update)).status).toBe(409);
+  });
+
+  it('records archive reasons and links while rejecting missing or self links', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    const archive = { version: 1, note: 'Duplicate', source, relatedId: targetId };
+    expect(await (await request('POST', `${endpoint}/archive`, archive)).json()).toMatchObject({
+      archived: true,
+    });
+    expect(store.archive).toHaveBeenCalledWith(id, 1, 'Duplicate', source, 'laptop', targetId);
+    expect(
+      (await request('POST', `${endpoint}/archive`, { ...archive, relatedId: id })).status,
+    ).toBe(400);
+    store.archive.mockResolvedValueOnce(null);
+    expect((await request('POST', `${endpoint}/archive`, archive)).status).toBe(409);
+    const link = { targetId, reason: 'Related limitation', source };
+    expect((await request('POST', `${endpoint}/links`, link)).status).toBe(201);
+    expect(store.link).toHaveBeenCalledWith(id, targetId, link.reason, source, 'laptop');
+    expect((await request('POST', `${endpoint}/links`, { ...link, targetId: id })).status).toBe(
+      400,
+    );
+    store.link.mockResolvedValueOnce(false);
+    expect((await request('POST', `${endpoint}/links`, link)).status).toBe(404);
+  });
+
+  it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {
+    const enabled = fixture(vi.fn().mockResolvedValue([1, 2]));
+    const disabled = fixture();
+    const endpoint = '/v1/search';
+    const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
+    expect(
+      await (await enabled.request('POST', endpoint, { ...base, mode: 'hybrid' })).json(),
+    ).toEqual({ results: [item], mode: 'hybrid' });
+    expect(enabled.store.search).toHaveBeenCalledWith(
+      { ...base, mode: 'hybrid', limit: 10 },
+      [1, 2],
+    );
+    expect(
+      await (await disabled.request('POST', endpoint, { ...base, mode: 'hybrid' })).json(),
+    ).toMatchObject({ mode: 'text' });
+    expect((await disabled.request('POST', endpoint, { ...base, mode: 'semantic' })).status).toBe(
+      503,
+    );
+    expect((await enabled.request('POST', endpoint, { ...base, mode: 'semantic' })).status).toBe(
+      200,
+    );
+    const modes = await Promise.all(
+      ['path', 'text'].map(async (mode) =>
+        (await disabled.request('POST', endpoint, { ...base, mode })).json(),
+      ),
+    );
+    expect(modes).toMatchObject([{ mode: 'path' }, { mode: 'text' }]);
+    expect(
+      (await disabled.request('POST', endpoint, { repository: input.repository, mode: 'path' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await disabled.request('POST', endpoint, { repository: input.repository, mode: 'text' }))
+        .status,
+    ).toBe(400);
+  });
+
+  it('redacts internal errors from the response', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { request, store } = fixture();
+    store.get.mockRejectedValueOnce(new Error('private details'));
+    const result = await request('GET', `/v1/learnings/${id}`);
+    expect(result.status).toBe(500);
+    expect(await result.json()).toEqual({ error: 'Internal error' });
+    expect(log).toHaveBeenCalledWith('Agent Learnings request failed', { name: 'Error' });
+  });
+});

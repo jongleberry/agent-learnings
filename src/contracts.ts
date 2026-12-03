@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+const repo = z
+  .string()
+  .regex(/^(?:[a-z\d.-]+\/)?[a-z\d_.-]+\/[a-z\d_.-]+$/i)
+  .max(255)
+  .transform((value) => value.toLowerCase());
+const path = z
+  .string()
+  .min(1)
+  .max(1024)
+  .refine((value) => {
+    const parts = value.replace(/\/$/, '').split('/');
+    return (
+      Array.from(value).every((character) => {
+        const code = character.charCodeAt(0);
+        return code >= 32 && code !== 127 && code !== 92;
+      }) && parts.every((part) => part !== '' && part !== '.' && part !== '..')
+    );
+  }, 'Use a repository-relative Git path');
+const paths = z.array(path).max(500);
+const note = z.string().trim().min(1).max(2048);
+export const idSchema = z.uuid();
+const sourceSchema = z.strictObject({
+  harness: z.string().trim().min(1).max(100),
+  model: z.string().trim().min(1).max(100),
+  sessionId: z.string().trim().min(1).max(255),
+  branch: z.string().max(255).optional(),
+  pr: z.int().positive().optional(),
+  commit: z
+    .string()
+    .regex(/^[a-f\d]{7,64}$/i)
+    .optional(),
+  evidence: z.string().trim().min(1).max(2048).optional(),
+});
+export const learningInputSchema = z.strictObject({
+  repository: repo,
+  paths,
+  title: z.string().trim().min(1).max(200),
+  markdown: z
+    .string()
+    .min(1)
+    .max(12000)
+    .refine((value) => value.trim().length > 0),
+  source: sourceSchema,
+});
+export const searchSchema = z
+  .strictObject({
+    repository: repo,
+    paths: paths.optional(),
+    query: z.string().trim().min(1).max(3000).optional(),
+    mode: z.enum(['path', 'text', 'semantic', 'hybrid']),
+    limit: z.int().min(1).max(50).default(10),
+    excludeId: idSchema.optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.mode === 'path') {
+      if (!input.paths?.length)
+        context.addIssue({ code: 'custom', path: ['paths'], message: 'Supply at least one path' });
+    } else if (!input.query) {
+      context.addIssue({ code: 'custom', path: ['query'], message: 'Supply a query' });
+    }
+  });
+export const updateSchema = learningInputSchema.extend({ version: z.int().positive(), note });
+export const archiveSchema = z.strictObject({
+  version: z.int().positive(),
+  note,
+  source: sourceSchema,
+  relatedId: idSchema.optional(),
+});
+export const linkSchema = z.strictObject({
+  targetId: idSchema,
+  reason: note,
+  source: sourceSchema,
+});
+export type Source = z.infer<typeof sourceSchema>;
+export type LearningInput = z.infer<typeof learningInputSchema>;
+export type SearchInput = z.infer<typeof searchSchema>;
+interface Link {
+  id: string;
+  fromId: string;
+  toId: string;
+  reason: string;
+  source: Source;
+  machine: string;
+}
+export interface Learning extends LearningInput {
+  id: string;
+  version: number;
+  archived: boolean;
+  note: string | null;
+  machine: string;
+  links: Link[];
+  matchedPaths?: string[];
+}

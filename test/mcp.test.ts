@@ -1,0 +1,113 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { startMcp } from '../src/mcp.js';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('exposes tools and returns structured API results and errors over MCP', async () => {
+  const fetch = vi.fn(async () => new Response('{"id":"a"}'));
+  vi.stubGlobal('fetch', fetch);
+  const client = new Client({ name: 'test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [server] = await Promise.all([
+    startMcp({ AGENT_LEARNINGS_URL: 'http://example.test' }, serverTransport),
+    client.connect(clientTransport),
+  ]);
+  try {
+    const tools = await client.listTools();
+    expect(tools.tools.map((tool) => tool.name).toSorted()).toEqual([
+      'add',
+      'archive',
+      'get',
+      'history',
+      'link',
+      'search',
+      'update',
+    ]);
+    expect(await client.callTool({ name: 'get', arguments: { id: 'a' } })).toMatchObject({
+      structuredContent: { result: { id: 'a' } },
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      'http://example.test/v1/learnings/a',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    const source = { harness: 'test', model: 'test', sessionId: 'session' };
+    const input = {
+      repository: 'owner/repo',
+      paths: ['a'],
+      title: 'title',
+      markdown: 'body',
+      source,
+    };
+    await Promise.all(
+      (
+        [
+          ['add', { input }],
+          ['search', { input: { repository: 'owner/repo', mode: 'text', query: 'word' } }],
+          ['update', { id: 'a', input: { ...input, version: 1, note: 'edit' } }],
+          ['archive', { id: 'a', input: { version: 1, note: 'done', source } }],
+          [
+            'link',
+            {
+              id: 'a',
+              input: {
+                targetId: '11111111-1111-4111-8111-111111111111',
+                reason: 'related',
+                source,
+              },
+            },
+          ],
+        ] as const
+      ).map(async ([name, args]) => {
+        expect(await client.callTool({ name, arguments: args })).toMatchObject({
+          structuredContent: { result: { id: 'a' } },
+        });
+      }),
+    );
+    fetch.mockResolvedValueOnce(new Response('failed', { status: 500 }));
+    expect(await client.callTool({ name: 'history', arguments: { id: 'a' } })).toMatchObject({
+      isError: true,
+    });
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+it('starts the stdio transport from the CLI', async () => {
+  const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
+  const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
+  const connect = vi.spyOn(McpServer.prototype, 'connect').mockResolvedValue(undefined);
+  try {
+    const { runCli } = await import('../src/cli-core.js');
+    expect(await runCli(['mcp'], {})).toBeUndefined();
+    expect(connect).toHaveBeenCalledWith(expect.any(StdioServerTransport));
+  } finally {
+    connect.mockRestore();
+  }
+});
+
+it('returns a non-Error failure as an MCP error', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw 'network failed';
+    }),
+  );
+  const client = new Client({ name: 'test', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [server] = await Promise.all([
+    startMcp({}, serverTransport),
+    client.connect(clientTransport),
+  ]);
+  try {
+    expect(await client.callTool({ name: 'get', arguments: { id: 'a' } })).toMatchObject({
+      isError: true,
+      content: [{ text: 'network failed' }],
+    });
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});

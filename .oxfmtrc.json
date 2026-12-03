@@ -1,0 +1,1 @@
+{ "singleQuote": true, "ignorePatterns": ["dist/**", "coverage/**", "pnpm-lock.yaml"] }

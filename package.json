@@ -1,0 +1,51 @@
+{
+  "name": "agent-learnings",
+  "version": "0.1.0",
+  "description": "Shared repository learnings for coding agents",
+  "license": "MIT",
+  "repository": "github:jongleberry/agent-learnings",
+  "bin": {
+    "agent-learnings": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "plugins"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "test": "vitest run --coverage",
+    "format": "oxfmt --check",
+    "typecheck": "tsc --noEmit",
+    "lint:code": "oxlint --type-aware --deny-warnings",
+    "lint:graph": "depcruise --config .dependency-cruiser.cjs src",
+    "lint:unused": "knip --treat-config-hints-as-errors && knip --production --treat-config-hints-as-errors",
+    "lint": "pnpm run format && pnpm run lint:code && pnpm run typecheck && pnpm run lint:graph && pnpm run lint:unused && pnpm dedupe --check",
+    "lint:package": "publint"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "8.23.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "dependency-cruiser": "18.9.0",
+    "knip": "6.50.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "publint": "0.3.25",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.32.1"
+}

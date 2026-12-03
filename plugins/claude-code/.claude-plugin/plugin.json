@@ -1,0 +1,8 @@
+{
+  "name": "agent-learnings",
+  "description": "Search and maintain repository lessons through agent-learnings.",
+  "version": "0.1.0",
+  "author": {
+    "name": "jongleberry"
+  }
+}

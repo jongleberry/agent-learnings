@@ -1,0 +1,9 @@
+api:
+  - changed-files:
+      - any-glob-to-any-file: ['src/api.ts', 'src/store*.ts', 'src/server*.ts']
+cli:
+  - changed-files:
+      - any-glob-to-any-file: ['src/cli*.ts', 'src/mcp*.ts', 'plugins/**']
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
