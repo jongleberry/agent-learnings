@@ -65,6 +65,8 @@ Every write records the machine associated with the token. Its `source` requires
 
 Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
+pnpm 11 refuses packages published less than 24 hours ago, including in frozen installs. To ship an urgent security fix sooner, add the exact `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, regenerate the lockfile, and confirm a fresh `pnpm install --frozen-lockfile` passes. Remove the exception once the release is a day old.
+
 ## License
 
 [MIT](LICENSE)
