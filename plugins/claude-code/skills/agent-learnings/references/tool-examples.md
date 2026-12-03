@@ -4,7 +4,7 @@ The arguments below are for MCP. The tool names may be prefixed by the client. S
 
 ## Look up lessons
 
-For a review, pass the diff's file list to `search`.
+For a review, pass the diff's file list to `search`. For more than 500 paths, split the list into batches of at most 500. Pass each batch explicitly, omit `--changed` on CLI calls, and deduplicate returned learnings by ID.
 
 ```json
 {
@@ -47,4 +47,4 @@ If `add` returns a potential duplicate, read both records and compare their clai
 }
 ```
 
-If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` or `search` to check the outcome before retrying.
+If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` to check a known ID. For an `add` with no returned ID, search for the title and scope. A search miss is inconclusive. Confirm the failed write before retrying.

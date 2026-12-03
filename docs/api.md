@@ -55,7 +55,7 @@ A learning input supplies `repository`, `paths`, `title`, `markdown`, and `sourc
 }
 ```
 
-- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If a request times out after sending, search for the learning before retrying.
+- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If the response is lost, look for the learning by repo, title, and scope. Treat an empty search as inconclusive and confirm the write failed before retrying.
 - **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. If `semanticIndexed` is false, the revision is still saved and eligible for path and keyword search.
 - **Archive.** Supply the current version and a reason in `note`. Set `relatedId` to the learning you kept when retiring a duplicate or replacing obsolete guidance. The archive and its optional link are saved together. Archived records leave normal search immediately and remain readable by ID.
 - **Link.** Link two distinct IDs with a reason explaining how they relate. The relationship is visible from either record, with directional `fromId` and `toId`. A second link in the same direction returns `404`, as does a missing endpoint. Fetch the records before retrying a link when its outcome is unclear.
