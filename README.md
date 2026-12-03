@@ -6,6 +6,8 @@ Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a s
 
 ## Run locally
 
+Source installs exclude ARMv7 Linux and 32-bit x86 Windows because neither Node.js 26 nor pnpm 12 publishes official binaries for those platforms. See the [Node.js binary targets](https://github.com/nodejs/node/blob/v26.0.0/BUILDING.md#official-binary-platforms-and-toolchains) and [pnpm supported platforms](https://pnpm.io/installation#supported-platforms).
+
 Install the pnpm version pinned in `package.json` and check `pnpm --version` before starting. The `pmOnFail: ignore` setting disables automatic version switching, so a directly invoked pnpm runs the version already on `PATH`.
 
 Start PostgreSQL, compile the service, and provision a machine token.
