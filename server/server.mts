@@ -3,7 +3,11 @@ import { serve } from '@hono/node-server';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { createApi } from './api.mjs';
-import { openAIEmbeddings } from './embeddings.mjs';
+import { embeddingConfigSchema } from './embedding-config.mjs';
+import type { EmbeddingConfig } from './embedding-config.mjs';
+import { EmbeddingQueues, connectionFromUrl, queuePrefix } from './embedding-queues.mjs';
+import { EmbeddingStore } from './embedding-store.mjs';
+import { openAIEmbeddings, queryEmbedder } from './embeddings.mjs';
 import { Store } from './store.mjs';
 
 const envSchema = z.object({
@@ -15,35 +19,28 @@ const envSchema = z.object({
 const commandSchema = z.union([
   z.tuple([]),
   z.tuple([z.literal('migrate')]),
-  z.tuple([z.literal('reindex')]),
+  z.tuple([z.literal('worker')]),
   z.tuple([z.literal('token'), z.string().trim().min(1).max(100)]),
 ]);
 
 async function main() {
   const [command, machine] = commandSchema.parse(process.argv.slice(2));
   const env = envSchema.parse(process.env);
+  const embedding = embeddingConfigSchema.parse(process.env);
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     connectionTimeoutMillis: 5000,
     statement_timeout: 10000,
   });
+  if (command === 'worker') {
+    await runWorker(pool, env.OPENAI_API_KEY, embedding);
+    return;
+  }
   const store = new Store(pool);
-  const embed = env.OPENAI_API_KEY ? openAIEmbeddings(env.OPENAI_API_KEY) : undefined;
   if (command !== undefined) {
     try {
       if (command === 'migrate') {
         await store.migrate();
-      } else if (command === 'reindex') {
-        if (!embed) throw new Error('Set OPENAI_API_KEY to reindex');
-        const pending = await store.pendingEmbeddings(50);
-        // One batch bounds provider requests and makes throttling explicit.
-        for (const learning of pending) {
-          // oxlint-disable-next-line no-await-in-loop -- bound provider concurrency to one
-          const embedding = await embed(`${learning.title}\n${learning.markdown}`);
-          // oxlint-disable-next-line no-await-in-loop -- store each success before the next request
-          await store.putEmbedding(learning.id, learning.version, embedding);
-        }
-        process.stdout.write(JSON.stringify({ inspected: pending.length }) + '\n');
       } else {
         const token = randomBytes(32).toString('base64url');
         await store.provision(machine, token);
@@ -54,7 +51,17 @@ async function main() {
     }
     return;
   }
-  const app = createApi(store, embed);
+  const provider = env.OPENAI_API_KEY
+    ? openAIEmbeddings(env.OPENAI_API_KEY, embedding.model)
+    : undefined;
+  const queues = embedding.valkeyUrl
+    ? new EmbeddingQueues(connectionFromUrl(embedding.valkeyUrl), queuePrefix)
+    : undefined;
+  if (!queues) console.error('Agent Learnings indexing is off: set VALKEY_URL to queue embeddings');
+  const app = createApi(store, {
+    embed: provider && queryEmbedder(provider),
+    enqueueEmbed: queues && ((learning) => queues.enqueueEmbeds([learning])),
+  });
   const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, () => {
     process.stdout.write('Agent Learnings listening\n');
   });
@@ -66,7 +73,11 @@ async function main() {
     try {
       await server[Symbol.asyncDispose]();
     } finally {
-      await pool.end();
+      try {
+        await queues?.close();
+      } finally {
+        await pool.end();
+      }
     }
   }
   function shutdown() {
@@ -79,9 +90,37 @@ async function main() {
     removeSignalListeners();
     report(error);
     // oxlint-disable-next-line promise/no-promise-in-callback -- Node's error listener is synchronous.
-    pool.end().catch(report);
+    closeResources().catch(report);
   }
   server.once('error', onServerError);
+}
+
+/** Runs the embedding worker until a signal asks it to stop. */
+async function runWorker(pool: Pool, apiKey: string | undefined, config: EmbeddingConfig) {
+  if (!apiKey || !config.valkeyUrl) {
+    await pool.end();
+    throw new Error('Set OPENAI_API_KEY and VALKEY_URL to run the worker');
+  }
+  // Loaded here so the API process never imports the worker.
+  const { startEmbeddingWorker } = await import('./embedding-worker.mjs');
+  const worker = await startEmbeddingWorker({
+    connection: connectionFromUrl(config.valkeyUrl),
+    prefix: queuePrefix,
+    store: new EmbeddingStore(pool),
+    provider: openAIEmbeddings(apiKey, config.model),
+    config,
+  });
+  process.stdout.write('Agent Learnings embedding worker running\n');
+  function stop() {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    worker
+      .close()
+      .finally(() => pool.end())
+      .catch(report);
+  }
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
 }
 
 function report(error: unknown) {

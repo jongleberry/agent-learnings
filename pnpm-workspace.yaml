@@ -1,2 +1,6 @@
 engineStrict: true
 saveExact: true
+# pnpm 12 refuses to install while a dependency has an unreviewed install script.
+# protobufjs (via glide-mq) only runs an optional postinstall version check; it is denied.
+allowBuilds:
+  protobufjs: false

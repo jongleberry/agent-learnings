@@ -24,6 +24,7 @@ const item: Learning = {
 const token = 'local-fixture-token-for-test';
 
 function fixture(embed?: (query: string) => Promise<number[]>) {
+  const enqueueEmbed = vi.fn().mockResolvedValue(undefined);
   const store = {
     authenticate: vi.fn(async (value: string) => (value === token ? 'laptop' : null)),
     create: vi.fn().mockResolvedValue(item),
@@ -33,21 +34,30 @@ function fixture(embed?: (query: string) => Promise<number[]>) {
     archive: vi.fn().mockResolvedValue({ ...item, version: 2, archived: true }),
     link: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue([item]),
-    putEmbedding: vi.fn().mockResolvedValue(undefined),
   };
-  const app = createApi(store, embed);
+  const app = createApi(store, { embed, enqueueEmbed });
   const request = async (method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { store, app, request };
+  return { store, app, request, enqueueEmbed };
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('REST contract', () => {
+  it('creates without indexing when no queue is configured', async () => {
+    const app = createApi(fixture().store);
+    const result = await app.request('/v1/learnings', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    expect(result.status).toBe(201);
+  });
+
   it('exposes health and requires a valid machine token on API routes', async () => {
     const { app, request, store } = fixture();
     expect(await (await app.request('/health')).json()).toEqual({ status: 'ok' });
@@ -90,7 +100,7 @@ describe('REST contract', () => {
 
   it('returns suggestions, excludes the created ID and attributes the authenticated machine', async () => {
     const embed = vi.fn().mockResolvedValue([1, 2]);
-    const { request, store } = fixture(embed);
+    const { request, store, enqueueEmbed } = fixture(embed);
     const similar = { ...item, id: targetId };
     store.search.mockResolvedValue([similar]);
     const result = await request('POST', '/v1/learnings', {
@@ -102,9 +112,10 @@ describe('REST contract', () => {
       learning: item,
       similar: [similar],
       similarity: 'hybrid',
+      indexing: 'pending',
     });
     expect(store.create).toHaveBeenCalledWith(input, 'laptop');
-    expect(store.putEmbedding).toHaveBeenCalledWith(id, 1, [1, 2]);
+    expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 1 });
     expect(store.search).toHaveBeenCalledWith(
       { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
       [1, 2],
@@ -112,14 +123,19 @@ describe('REST contract', () => {
   });
 
   it('keeps a committed creation available when provider or suggestions fail', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { request, store } = fixture(vi.fn().mockRejectedValue(new Error('offline')));
     const first = await request('POST', '/v1/learnings', input);
-    expect(await first.json()).toMatchObject({ similarity: 'keyword-only' });
-    expect(store.putEmbedding).not.toHaveBeenCalled();
+    expect(await first.json()).toMatchObject({ similarity: 'keyword-only', indexing: 'pending' });
     store.search.mockRejectedValueOnce(new Error('down'));
     const second = await request('POST', '/v1/learnings', input);
     expect(second.status).toBe(201);
-    expect(await second.json()).toEqual({ learning: item, similar: [], similarity: 'unavailable' });
+    expect(await second.json()).toEqual({
+      learning: item,
+      similar: [],
+      similarity: 'unavailable',
+      indexing: 'pending',
+    });
   });
 
   it('reads a learning and its history, and distinguishes missing records', async () => {
@@ -133,17 +149,24 @@ describe('REST contract', () => {
     expect((await request('GET', `${endpoint}/history`)).status).toBe(404);
   });
 
-  it('reports conflicts and does not undo a successful revision when indexing fails', async () => {
-    const { request, store } = fixture(vi.fn().mockResolvedValue([1, 2]));
+  it('reports conflicts and does not undo a successful revision when queueing fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { request, store, enqueueEmbed } = fixture();
     const endpoint = `/v1/learnings/${id}`;
     const update = { ...input, version: 1, note: 'Clarify the requirement' };
     const result = await request('PATCH', endpoint, update);
-    expect(await result.json()).toMatchObject({ version: 2, semanticIndexed: true });
+    expect(await result.json()).toMatchObject({ version: 2, indexing: 'pending' });
     expect(store.update).toHaveBeenCalledWith(id, 1, input, update.note, 'laptop');
-    store.putEmbedding.mockRejectedValueOnce(new Error('write unavailable'));
+    expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 2 });
+    enqueueEmbed.mockRejectedValueOnce(new Error('queue unavailable'));
     expect(await (await request('PATCH', endpoint, update)).json()).toMatchObject({
       version: 2,
-      semanticIndexed: false,
+      indexing: 'pending',
+    });
+    expect(log).toHaveBeenCalledWith('Agent Learnings could not queue an embedding', {
+      id,
+      version: 2,
+      name: 'Error',
     });
     store.update.mockResolvedValueOnce(null);
     expect((await request('PATCH', endpoint, update)).status).toBe(409);

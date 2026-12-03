@@ -1,14 +1,30 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import type { createApi } from '../../server/api.mjs';
+import type { startEmbeddingWorker } from '../../server/embedding-worker.mjs';
+
 const mocks = vi.hoisted(() => ({
   serve: vi.fn(),
   migrate: vi.fn(),
   provision: vi.fn(),
-  pendingEmbeddings: vi.fn(),
-  putEmbedding: vi.fn(),
+  createApi: vi.fn<(...args: Parameters<typeof createApi>) => unknown>(),
+  enqueueEmbeds: vi.fn(),
+  closeQueues: vi.fn(),
+  closeWorker: vi.fn(),
+  startWorker: vi.fn<(...args: Parameters<typeof startEmbeddingWorker>) => Promise<unknown>>(),
   end: vi.fn(),
 }));
+
+vi.mock('../../server/api.mjs', () => ({ createApi: mocks.createApi }));
+vi.mock('../../server/embedding-queues.mjs', async (original) => ({
+  ...(await original<typeof import('../../server/embedding-queues.mjs')>()),
+  EmbeddingQueues: class {
+    enqueueEmbeds = mocks.enqueueEmbeds;
+    close = mocks.closeQueues;
+  },
+}));
+vi.mock('../../server/embedding-worker.mjs', () => ({ startEmbeddingWorker: mocks.startWorker }));
 
 vi.mock('@hono/node-server', async (original) => ({
   ...(await original<typeof import('@hono/node-server')>()),
@@ -26,8 +42,6 @@ vi.mock('../../server/store.mjs', async (original) => {
   class TestStore extends actual.Store {
     override migrate = mocks.migrate;
     override provision = mocks.provision;
-    override pendingEmbeddings = mocks.pendingEmbeddings;
-    override putEmbedding = mocks.putEmbedding;
   }
   return { ...actual, Store: TestStore };
 });
@@ -48,6 +62,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/voucha_tmp_agent_learnings_test');
   vi.stubEnv('OPENAI_API_KEY', undefined);
+  vi.stubEnv('VALKEY_URL', undefined);
   vi.stubEnv('HOST', undefined);
   vi.stubEnv('PORT', undefined);
   output = Promise.withResolvers<string>();
@@ -56,9 +71,9 @@ beforeEach(() => {
     output.resolve(String(data));
     return true;
   });
-  vi.spyOn(console, 'error').mockImplementation((_message, detail: unknown) =>
-    reported.resolve(detail),
-  );
+  vi.spyOn(console, 'error').mockImplementation((message: unknown, detail: unknown) => {
+    if (message === 'Agent Learnings server failed') reported.resolve(detail);
+  });
   server = Object.assign(new EventEmitter(), {
     [Symbol.asyncDispose]: vi.fn().mockResolvedValue(undefined),
   });
@@ -68,8 +83,11 @@ beforeEach(() => {
   });
   mocks.migrate.mockResolvedValue(undefined);
   mocks.provision.mockResolvedValue(undefined);
-  mocks.pendingEmbeddings.mockResolvedValue([]);
-  mocks.putEmbedding.mockResolvedValue(undefined);
+  mocks.createApi.mockReturnValue({ fetch: vi.fn() });
+  mocks.enqueueEmbeds.mockResolvedValue(undefined);
+  mocks.closeQueues.mockResolvedValue(undefined);
+  mocks.closeWorker.mockResolvedValue(undefined);
+  mocks.startWorker.mockResolvedValue({ close: mocks.closeWorker });
   mocks.end.mockResolvedValue(undefined);
 });
 
@@ -96,26 +114,62 @@ it('prints the newly-provisioned machine token once', async () => {
   expect(mocks.end).toHaveBeenCalledOnce();
 });
 
-it('recovers pending embeddings for the current version in a bounded batch', async () => {
-  vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
-  const embedding = Array.from({ length: 1536 }, () => 1);
-  const fetch = vi.fn().mockResolvedValue(Response.json({ data: [{ embedding }] }));
-  vi.stubGlobal('fetch', fetch);
-  mocks.pendingEmbeddings.mockResolvedValue([
-    { id: 'learning-id', version: 2, title: 'Title', markdown: 'Body' },
-  ]);
-  await boot('reindex');
-  expect(JSON.parse(await output.promise)).toEqual({ inspected: 1 });
-  expect(mocks.pendingEmbeddings).toHaveBeenCalledWith(50);
-  expect(mocks.putEmbedding).toHaveBeenCalledWith('learning-id', 2, embedding);
-  expect(mocks.end).toHaveBeenCalledOnce();
+it('serves without indexing when VALKEY_URL is not set', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await boot();
+  await output.promise;
+  expect(mocks.createApi.mock.calls[0]![1]).toEqual({ embed: undefined, enqueueEmbed: undefined });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('indexing is off'));
+  process.emit('SIGTERM');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
 });
 
-it('reports invalid configuration and closes the pool if an admin operation fails', async () => {
-  await boot('reindex');
-  expect(await reported.promise).toBe('Set OPENAI_API_KEY to reindex');
+it('queues embeddings and embeds queries when Valkey and OpenAI are configured', async () => {
+  vi.stubEnv('VALKEY_URL', 'redis://valkey.test:6380');
+  vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
+  await boot();
+  await output.promise;
+  const options = mocks.createApi.mock.calls[0]![1]!;
+  await options.enqueueEmbed!({ id: 'learning-id', version: 3 });
+  expect(mocks.enqueueEmbeds).toHaveBeenCalledWith([{ id: 'learning-id', version: 3 }]);
+  expect(options.embed).toBeTypeOf('function');
+  process.emit('SIGTERM');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
+  expect(mocks.closeQueues).toHaveBeenCalledOnce();
+});
+
+it('rejects an invalid VALKEY_URL before opening anything', async () => {
+  vi.stubEnv('VALKEY_URL', 'http://valkey.test');
+  await boot('migrate');
+  expect(await reported.promise).toMatchObject([{ path: ['VALKEY_URL'] }]);
+  expect(mocks.migrate).not.toHaveBeenCalled();
+});
+
+it('refuses to run the worker without OpenAI and Valkey settings', async () => {
+  await boot('worker');
+  expect(await reported.promise).toBe('Set OPENAI_API_KEY and VALKEY_URL to run the worker');
   expect(mocks.end).toHaveBeenCalledOnce();
-  expect(process.exitCode).toBe(1);
+  expect(mocks.startWorker).not.toHaveBeenCalled();
+});
+
+it('runs the embedding worker until a signal and then closes it and the pool', async () => {
+  vi.stubEnv('VALKEY_URL', 'rediss://user:p%40ss@valkey.test');
+  vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
+  vi.stubEnv('EMBEDDING_MODEL', 'test-model');
+  await boot('worker');
+  expect(await output.promise).toMatch(/worker running/);
+  const options = mocks.startWorker.mock.calls[0]![0];
+  expect(options.connection).toEqual({
+    addresses: [{ host: 'valkey.test', port: 6379 }],
+    useTLS: true,
+    credentials: { username: 'user', password: 'p@ss' },
+  });
+  expect(options.config.model).toBe('test-model');
+  expect(options.provider.model).toBe('test-model');
+  expect(mocks.end).not.toHaveBeenCalled();
+  process.emit('SIGINT');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
+  expect(mocks.closeWorker).toHaveBeenCalledOnce();
 });
 
 it('reports invalid invocations without exposing configuration values', async () => {
@@ -155,7 +209,7 @@ it('reports server errors and releases the database', async () => {
   await boot();
   server.emit('error', new Error('address unavailable'));
   expect(await reported.promise).toBe('address unavailable');
-  expect(mocks.end).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
 });
 
 it('reports non-error failures without printing arbitrary values', async () => {

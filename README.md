@@ -22,7 +22,14 @@ Save the value printed by the token command as `AGENT_LEARNINGS_TOKEN` in your s
 
 To run the app in Docker as well, use `docker compose run --rm app node dist/server/server.mjs migrate` and `docker compose run --rm app node dist/server/server.mjs token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run the migration before starting any new version, including an upgrade of an existing database: `pnpm start migrate` from a checkout, or `docker compose build app && docker compose run --rm app node dist/server/server.mjs migrate` before `docker compose up -d app`. Migrations are safe to rerun.
 
-Set `OPENAI_API_KEY` on the server to enable semantic search. The server sends the learning title and Markdown for indexing, and the query text for semantic search, to OpenAI. File and keyword search work without a key. If indexing a revision fails, run `pnpm start reindex` with the key set to index up to 50 pending revisions per invocation.
+### Semantic search and the embedding worker
+
+Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API only queues a job for each saved version, so a create or revision never waits on OpenAI.
+
+- Set `VALKEY_URL` (for example `redis://127.0.0.1:6379`) on the API and the worker. Without it the API still serves path and keyword search, but queues nothing and logs that indexing is off.
+- Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title and Markdown, and the query text, to OpenAI.
+- Run the worker with `pnpm start worker` (`node dist/server/server.mjs worker`); `docker compose up -d` starts it as the `worker` service. It also runs a sweep every 5 minutes that queues learnings with no embedding, an embedding from a different `EMBEDDING_MODEL`, or content that changed, and a Batch API poller. A sweep page with at least `EMBEDDING_BATCH_THRESHOLD` (default 500) stale learnings is submitted to the OpenAI Batch API at half price with a 24 hour window; smaller backlogs use one request for up to `EMBEDDING_REQUEST_SIZE` jobs.
+- Tune with `EMBEDDING_MODEL` (default `text-embedding-3-small`, 1536 dimensions), `EMBEDDING_CONCURRENCY`, `EMBEDDING_JOBS_PER_MINUTE`, `EMBEDDING_SWEEP_INTERVAL_MS`, `EMBEDDING_SWEEP_SCAN` and `EMBEDDING_BATCH_POLL_INTERVAL_MS`. Each has a validated range.
 
 ## Use the CLI and MCP
 

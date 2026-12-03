@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Learning, LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
-import { sql } from './store-queries.mjs';
+import { readMigrations, sql } from './store-queries.mjs';
 import { transaction } from './store-transaction.mjs';
 
 type HistoryRow = { snapshots: Omit<Learning, 'links'>[]; links: Learning['links'] };
@@ -22,8 +22,22 @@ export class Store {
   }
 
   async migrate(): Promise<void> {
-    // One simple-query message runs the migration in a single implicit transaction.
-    await this.pool.query(sql.migrate);
+    // The advisory lock serializes concurrent initializers and is released when the transaction ends.
+    await transaction(this.pool, async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(1634493804, 1)');
+      await client.query(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (name text CONSTRAINT schema_migrations_pkey PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
+      );
+      const { rows } = await client.query<{ name: string }>('SELECT name FROM schema_migrations');
+      const applied = new Set(rows.map((row) => row.name));
+      for (const migration of readMigrations()) {
+        if (applied.has(migration.name)) continue;
+        // oxlint-disable-next-line no-await-in-loop -- migrations apply in file order
+        await client.query(migration.sql);
+        // oxlint-disable-next-line no-await-in-loop -- record each migration with its own changes
+        await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [migration.name]);
+      }
+    });
   }
 
   async provision(name: string, token: string): Promise<void> {
@@ -133,15 +147,6 @@ export class Store {
       input.excludeId ?? null,
       JSON.stringify(embedding) ?? null,
     ]);
-    return rows;
-  }
-
-  async putEmbedding(id: string, version: number, embedding: number[]): Promise<void> {
-    await this.pool.query(sql.putEmbedding, [id, version, JSON.stringify(embedding)]);
-  }
-
-  async pendingEmbeddings(limit: number): Promise<Learning[]> {
-    const { rows } = await this.pool.query<Learning>(sql.pendingEmbeddings, [boundedLimit(limit)]);
     return rows;
   }
 }

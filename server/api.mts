@@ -12,23 +12,22 @@ import {
   updateSchema,
 } from '../shared/contracts.mjs';
 import type { Learning } from '../shared/contracts.mjs';
-import { tryEmbed } from './embeddings.mjs';
+import { describeError, tryEmbed } from './embeddings.mjs';
 import type { Embed } from './embeddings.mjs';
 import type { Store } from './store.mjs';
 
 type ApiEnv = { Variables: { machine: string } };
 type Persistence = Pick<
   Store,
-  | 'authenticate'
-  | 'create'
-  | 'get'
-  | 'history'
-  | 'update'
-  | 'archive'
-  | 'link'
-  | 'search'
-  | 'putEmbedding'
+  'authenticate' | 'create' | 'get' | 'history' | 'update' | 'archive' | 'link' | 'search'
 >;
+
+export interface ApiOptions {
+  /** Embeds a search query; without it, semantic search is unavailable. */
+  embed?: Embed | undefined;
+  /** Queues the embedding of one saved learning version; without it, nothing is indexed. */
+  enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
+}
 
 async function parseBody<T>(context: Context<ApiEnv>, schema: z.ZodType<T>): Promise<T> {
   if (
@@ -50,11 +49,21 @@ function requireLearning(learning: Learning | null): Learning {
   return learning;
 }
 
-export function createApi(store: Persistence, embed?: Embed) {
-  async function index(learning: Learning) {
-    const embedding = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
-    if (embedding) await store.putEmbedding(learning.id, learning.version, embedding);
-    return embedding;
+export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {
+  /**
+   * Hands the saved version to the embedding worker. The write is already committed, so a queue
+   * failure is logged and left to the worker's sweep instead of failing the request.
+   */
+  async function requestIndexing(learning: Learning) {
+    try {
+      await enqueueEmbed?.({ id: learning.id, version: learning.version });
+    } catch (error) {
+      console.error('Agent Learnings could not queue an embedding', {
+        id: learning.id,
+        version: learning.version,
+        ...describeError(error),
+      });
+    }
   }
 
   const app = new Hono<ApiEnv>();
@@ -96,8 +105,10 @@ export function createApi(store: Persistence, embed?: Embed) {
   app.post('/v1/learnings', async (context) => {
     const input = await parseBody(context, learningInputSchema);
     const learning = await store.create(input, context.get('machine'));
+    await requestIndexing(learning);
     try {
-      const embedding = await index(learning);
+      // The only embedding in the request path: the query vector for the similar suggestions.
+      const embedding = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
       const similar = await store.search(
         {
           repository: learning.repository,
@@ -109,12 +120,20 @@ export function createApi(store: Persistence, embed?: Embed) {
         embedding,
       );
       return context.json(
-        { learning, similar, similarity: embedding ? 'hybrid' : 'keyword-only' },
+        {
+          learning,
+          similar,
+          similarity: embedding ? 'hybrid' : 'keyword-only',
+          indexing: 'pending',
+        },
         201,
       );
     } catch {
       // Creation already committed. A suggestion failure must not invite a duplicate on retry.
-      return context.json({ learning, similar: [], similarity: 'unavailable' }, 201);
+      return context.json(
+        { learning, similar: [], similarity: 'unavailable', indexing: 'pending' },
+        201,
+      );
     }
   });
   app.get('/v1/learnings/:id', async (context) => {
@@ -133,12 +152,8 @@ export function createApi(store: Persistence, embed?: Embed) {
       throw new HTTPException(409, {
         message: 'Learning is missing, archived, or its revision changed',
       });
-    try {
-      const embedding = await index(learning);
-      return context.json({ ...learning, semanticIndexed: Boolean(embedding) });
-    } catch {
-      return context.json({ ...learning, semanticIndexed: false });
-    }
+    await requestIndexing(learning);
+    return context.json({ ...learning, indexing: 'pending' });
   });
   app.post('/v1/learnings/:id/archive', async (context) => {
     const id = idSchema.parse(context.req.param('id'));

@@ -1,6 +1,3 @@
--- Serialize concurrent initializers before checking whether objects exist.
-SELECT pg_advisory_xact_lock(1634493804, 1);
-
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS learning_machines (
