@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # TypeScript 7.0 lacks the compiler API dependency-cruiser needs to scan TypeScript.
+      - dependency-name: typescript
+        versions: ['~7.0.0']
   - package-ecosystem: github-actions
     directory: /
     schedule:
