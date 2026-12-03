@@ -29,10 +29,13 @@ Call `search` with repo-relative paths from the diff. Include both sides of a re
   "input": {
     "repository": "example/payments",
     "paths": ["src/payments/retry.ts", "test/payments/retry.test.ts"],
-    "mode": "path"
+    "mode": "path",
+    "limit": 50
   }
 }
 ```
+
+`limit` defaults to 10 and accepts at most 50, and search has no pagination. A search that returns `limit` results may be incomplete: split its paths into smaller searches. Each request also accepts at most 500 paths and a 128 KiB body.
 
 When planning with approximate paths, use directory strings with a trailing `/`. Use `hybrid` with a task description to rank topical matches, and check the returned `mode` so a keyword fallback does not look like a semantic search.
 
@@ -57,6 +60,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once. When the first request was saved, the retry's `similar` list includes it, so archive the newer record as a duplicate with the older one as `relatedId`. If `similarity` is `unavailable`, run a `text` search for the title instead.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once; the retry may create a duplicate. Afterward, run a `text` search for the title and, if two matching records exist, archive the newer one with the older one as `relatedId`. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
 
 For when to search, create, revise, link, or archive, see the [plugin skill](../plugins/codex/skills/agent-learnings/SKILL.md).

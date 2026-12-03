@@ -20,7 +20,7 @@ For a review, pass the diff's file list to `search` with `limit: 50`, the maximu
 For a plan, use `mode: "hybrid"` with a phrase like `"retry payments after the provider times out"` in `query`. Add `paths: ["src/payments/"]` when you know the area. Omit the paths in a follow-up call to look for broader lessons. Call `get` with `{"id":"..."}` to read a candidate in full.
 
 ```sh
-agent-learnings search '{"repository":"example/payments","mode":"path"}' --changed --base origin/main
+agent-learnings search '{"repository":"example/payments","mode":"path","limit":50}' --changed --base origin/main
 agent-learnings search '{"repository":"example/payments","mode":"text","query":"idempotency key"}'
 ```
 
@@ -48,4 +48,4 @@ If `add` returns a potential duplicate, read both records and compare their clai
 }
 ```
 
-If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` to check a known ID. If an `add` returns no ID, retry it once. When the first request was saved, the retry's `similar` list includes it: archive the newer record as a duplicate with the older one as `relatedId`. If `similarity` is `unavailable`, run a `text` search for the title instead.
+If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` to check a known ID. If an `add` returns no ID, retry it once; the retry may create a duplicate. Afterward, run a `text` search for the title and, if two matching records exist, archive the newer one with the older one as `relatedId`. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
