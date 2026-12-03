@@ -12,6 +12,8 @@ const pool = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
 const store = new Store(pool);
 const embeddingStore = new EmbeddingStore(pool);
 
+const queryEmbedding = (embedding: number[]) => ({ embedding, model: 'test-model' });
+
 function putEmbedding(id: string, version: number, embedding: number[]) {
   return embeddingStore.putEmbeddings('test-model', [{ id, version, embedding }]);
 }
@@ -398,9 +400,11 @@ dbTest(
       exact.id,
     ]);
     expect(
-      (await store.search({ ...base, mode: 'semantic' }, vector(1))).map(({ id }) => id),
+      (await store.search({ ...base, mode: 'semantic' }, queryEmbedding(vector(1)))).map(
+        ({ id }) => id,
+      ),
     ).toEqual([vectorOnly.id]);
-    const hybrid = await store.search({ ...base, mode: 'hybrid' }, vector(1));
+    const hybrid = await store.search({ ...base, mode: 'hybrid' }, queryEmbedding(vector(1)));
     expect(hybrid.map(({ id }) => id).toSorted()).toEqual(
       [exact.id, repoWide.id, pathOnly.id, vectorOnly.id].toSorted(),
     );
@@ -422,7 +426,7 @@ dbTest(
     await expect(
       new Store(pool).search(
         { ...base, repository: `test/${randomUUID()}`, mode: 'hybrid' },
-        vector(1),
+        queryEmbedding(vector(1)),
       ),
     ).resolves.toEqual([]);
   },
@@ -443,14 +447,16 @@ dbTest(
     await putEmbedding(randomUUID(), 1, vector(1));
 
     const semantic = { repository, mode: 'semantic', limit: 10 } as const;
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
       near.id,
       far.id,
     ]);
     expect(
-      (await store.search({ ...semantic, excludeId: near.id }, vector(1))).map(({ id }) => id),
+      (await store.search({ ...semantic, excludeId: near.id }, queryEmbedding(vector(1)))).map(
+        ({ id }) => id,
+      ),
     ).toEqual([far.id]);
-    await expect(store.search(semantic, vector(0))).resolves.toEqual([]);
+    await expect(store.search(semantic, queryEmbedding(vector(0)))).resolves.toEqual([]);
     await expect(store.search(semantic)).resolves.toEqual([]);
     await expect(putEmbedding(pending.id, 1, [1, 2])).rejects.toMatchObject({
       code: '22000',
@@ -461,11 +467,13 @@ dbTest(
 
     await store.update(near.id, 1, input({ title: 'Updated' }), 'Changed', machine);
     await expect(putEmbedding(near.id, 1, vector(1))).resolves.toBe(0);
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([far.id]);
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
+      far.id,
+    ]);
 
     await expect(putEmbedding(near.id, 2, vector(1))).resolves.toBe(1);
     await expect(putEmbedding(near.id, 1, vector(-1))).resolves.toBe(0);
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
       near.id,
       far.id,
     ]);

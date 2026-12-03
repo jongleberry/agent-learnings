@@ -172,6 +172,19 @@ it('runs the embedding worker until a signal and then closes it and the pool', a
   expect(mocks.closeWorker).toHaveBeenCalledOnce();
 });
 
+it('releases the pool and fails the process when the worker cannot start', async () => {
+  vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
+  vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
+  mocks.startWorker.mockRejectedValue(new Error('scheduler unavailable'));
+  await boot('worker');
+  expect(await reported.promise).toBe('scheduler unavailable');
+  expect(mocks.end).toHaveBeenCalledOnce();
+  expect(process.exitCode).toBe(1);
+  expect(await Promise.race([output.promise, Promise.resolve('not running')])).not.toMatch(
+    /worker running/,
+  );
+});
+
 it('reports invalid invocations without exposing configuration values', async () => {
   await boot('not-a-command');
   expect(await reported.promise).toMatchObject([{ path: [] }]);

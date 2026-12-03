@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApi } from '../../server/api.mjs';
+import type { Embed } from '../../server/embeddings.mjs';
 import type { Learning, LearningInput } from '../../shared/contracts.mjs';
 
 const id = '018f164f-2e8e-7fff-b000-000000000001';
@@ -24,7 +25,7 @@ const item: Learning = {
 };
 const token = 'local-fixture-token-for-test';
 
-function fixture(embed?: (query: string) => Promise<number[]>) {
+function fixture(embed?: Embed) {
   const enqueueEmbed = vi.fn().mockResolvedValue(undefined);
   const store = {
     authenticate: vi.fn(async (value: string) => (value === token ? 'laptop' : null)),
@@ -101,7 +102,7 @@ describe('REST contract', () => {
   });
 
   it('returns suggestions, excludes the created ID and attributes the authenticated machine', async () => {
-    const embed = vi.fn().mockResolvedValue([1, 2]);
+    const embed = vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' });
     const { request, store, enqueueEmbed } = fixture(embed);
     const similar = { ...item, id: targetId };
     store.search.mockResolvedValue([similar]);
@@ -122,7 +123,7 @@ describe('REST contract', () => {
     expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 1 });
     expect(store.search).toHaveBeenCalledWith(
       { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
-      [1, 2],
+      { embedding: [1, 2], model: 'test-model' },
     );
   });
 
@@ -170,7 +171,9 @@ describe('REST contract', () => {
     const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
     const counted = await Promise.all(
       ['path', 'text', 'semantic', 'hybrid'].map(async (mode) => {
-        const { request, store } = fixture(vi.fn().mockResolvedValue([1, 2]));
+        const { request, store } = fixture(
+          vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' }),
+        );
         store.search.mockResolvedValue([item, other]);
         await request('POST', '/v1/search', { ...base, mode });
         return store.recordUsage.mock.calls;
@@ -255,7 +258,7 @@ describe('REST contract', () => {
   });
 
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {
-    const enabled = fixture(vi.fn().mockResolvedValue([1, 2]));
+    const enabled = fixture(vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' }));
     const disabled = fixture();
     const endpoint = '/v1/search';
     const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
@@ -264,7 +267,7 @@ describe('REST contract', () => {
     ).toEqual({ results: [item], mode: 'hybrid' });
     expect(enabled.store.search).toHaveBeenCalledWith(
       { ...base, mode: 'hybrid', limit: 10 },
-      [1, 2],
+      { embedding: [1, 2], model: 'test-model' },
     );
     expect(
       await (await disabled.request('POST', endpoint, { ...base, mode: 'hybrid' })).json(),

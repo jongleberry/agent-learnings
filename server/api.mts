@@ -112,22 +112,22 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
     await requestIndexing(learning);
     try {
       // The only embedding in the request path: the query vector for the similar suggestions.
-      const embedding = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
+      const query = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
       const similar = await store.search(
         {
           repository: learning.repository,
           query: learning.title,
-          mode: embedding ? 'hybrid' : 'text',
+          mode: query ? 'hybrid' : 'text',
           limit: 5,
           excludeId: learning.id,
         },
-        embedding,
+        query,
       );
       return context.json(
         {
           learning,
           similar,
-          similarity: embedding ? 'hybrid' : 'keyword-only',
+          similarity: query ? 'hybrid' : 'keyword-only',
           indexing: 'pending',
         },
         201,
@@ -196,12 +196,12 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
       await recordUsage('search', results);
       return context.json({ results, mode: input.mode });
     }
-    const embedding = await tryEmbed(embed, input.query!);
-    if (!embedding && input.mode === 'semantic') {
+    const query = await tryEmbed(embed, input.query!);
+    if (!query && input.mode === 'semantic') {
       throw new HTTPException(503, { message: 'Semantic search is unavailable' });
     }
-    const mode = embedding ? input.mode : 'text';
-    const results = await store.search({ ...input, mode }, embedding);
+    const mode = query ? input.mode : 'text';
+    const results = await store.search({ ...input, mode }, query);
     await recordUsage('search', results);
     return context.json({ results, mode }, 200);
   });

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Learning, LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
+import type { QueryEmbedding } from './embeddings.mjs';
 import { readMigrations, sql } from './store-queries.mjs';
 import { transaction } from './store-transaction.mjs';
 
@@ -149,7 +150,8 @@ export class Store {
     return rowCount === 1;
   }
 
-  async search(input: SearchInput, embedding?: number[]): Promise<Learning[]> {
+  /** Semantic distance counts only stored vectors made by the query embedding's model. */
+  async search(input: SearchInput, query?: QueryEmbedding): Promise<Learning[]> {
     const { rows } = await this.pool.query<Learning>(sql.search, [
       input.repository,
       input.paths ?? [],
@@ -157,7 +159,8 @@ export class Store {
       input.mode,
       boundedLimit(input.limit),
       input.excludeId ?? null,
-      JSON.stringify(embedding) ?? null,
+      JSON.stringify(query?.embedding) ?? null,
+      query?.model ?? null,
     ]);
     return rows;
   }

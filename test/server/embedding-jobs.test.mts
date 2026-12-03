@@ -1,17 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import {
-  embedVersions,
-  pollBatches,
-  submitBatch,
-  sweepPage,
-} from '../../server/embedding-jobs.mjs';
+import { pollBatches, submitBatch } from '../../server/embedding-batches.mjs';
+import { embedVersions, sweepPage } from '../../server/embedding-jobs.mjs';
 import type { JobContext } from '../../server/embedding-jobs.mjs';
 import { EmbeddingStore, sweepStart } from '../../server/embedding-store.mjs';
 import { ProviderError } from '../../server/embeddings.mjs';
-import type { EmbeddingProvider } from '../../server/embeddings.mjs';
+import type { BatchLine, EmbeddingProvider } from '../../server/embeddings.mjs';
 import { Store } from '../../server/store.mjs';
+import { ScopedEmbeddingStore } from './scoped-embedding-store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18 test database');
@@ -23,6 +20,8 @@ const embeddings = new EmbeddingStore(pool);
 const model = `test-model-${randomUUID()}`;
 const repository = `test-jobs/${randomUUID()}`;
 const machine = `test-jobs-${randomUUID()}`;
+// Sweeps only this file's learnings, so another file's fixtures are never reserved or submitted.
+const scoped = new ScopedEmbeddingStore(pool, repository);
 
 const vector = (first: number) => Array.from({ length: 1536 }, (_, index) => (index ? 0 : first));
 
@@ -41,6 +40,7 @@ async function create(title: string) {
 
 type BatchOutcome = Awaited<ReturnType<EmbeddingProvider['getBatch']>>;
 const outcomes = new Map<string, BatchOutcome | Error>();
+const files = new Map<string, BatchLine[] | Error>();
 
 /** The text the worker embeds for a learning: title, newline, Markdown. */
 const embeddedText = (learning: { title: string; markdown: string }) =>
@@ -54,6 +54,12 @@ const provider = {
     if (outcome instanceof Error) throw outcome;
     return outcome;
   }),
+  readBatchFile: vi.fn<EmbeddingProvider['readBatchFile']>(async function* (id) {
+    const lines = files.get(id) ?? [];
+    if (lines instanceof Error) throw lines;
+    yield* lines;
+  }),
+  cancelBatch: vi.fn<EmbeddingProvider['cancelBatch']>().mockResolvedValue(undefined),
 } satisfies EmbeddingProvider;
 const queue = {
   enqueueEmbeds: vi.fn<JobContext['queue']['enqueueEmbeds']>().mockResolvedValue(undefined),
@@ -63,10 +69,10 @@ const queue = {
   enqueueSweepPage: vi.fn<JobContext['queue']['enqueueSweepPage']>().mockResolvedValue(undefined),
 };
 const context: JobContext = {
-  store: embeddings,
+  store: scoped,
   provider,
   queue,
-  config: { sweepScan: 1000, batchThreshold: 50_000 },
+  config: { sweepScan: 1000, batchThreshold: 50_000, batchApi: true },
 };
 
 beforeAll(async () => {
@@ -82,8 +88,9 @@ beforeEach(() => {
 afterEach(async () => {
   vi.clearAllMocks();
   outcomes.clear();
+  files.clear();
   await pool.query('DELETE FROM learnings WHERE repository = $1', [repository]);
-  await pool.query('DELETE FROM embedding_batches WHERE model = $1', [model]);
+  await pool.query('DELETE FROM embedding_batches WHERE model LIKE $1', [`${model}%`]);
 });
 
 afterAll(async () => {
@@ -186,13 +193,13 @@ it('queues per-item jobs for a small backlog and continues a full page after its
   await create('Second');
   const [next] = (
     await pool.query<{ id: string }>(
-      'SELECT id FROM learnings WHERE NOT archived AND id > $1 ORDER BY id LIMIT 1',
-      [first.id],
+      'SELECT id FROM learnings WHERE NOT archived AND repository = $2 AND id > $1 ORDER BY id LIMIT 1',
+      [first.id, repository],
     )
   ).rows;
 
   const result = await sweepPage(
-    { ...context, config: { sweepScan: 1, batchThreshold: 50_000 } },
+    { ...context, config: { sweepScan: 1, batchThreshold: 50_000, batchApi: true } },
     { run: 'run-1', after: first.id },
   );
 
@@ -210,7 +217,7 @@ it('queues per-item jobs for a small backlog and continues a full page after its
 it('continues a new run with a generated id when the first page is full', async () => {
   await create('Anything');
   await sweepPage(
-    { ...context, config: { sweepScan: 1, batchThreshold: 50_000 } },
+    { ...context, config: { sweepScan: 1, batchThreshold: 50_000, batchApi: true } },
     { after: null },
   );
   expect(queue.enqueueSweepPage).toHaveBeenCalledWith(
@@ -226,7 +233,7 @@ it('submits a backlog as one batch, never twice, and collects its results guarde
   const ids = [one.id, two.id, changed.id];
 
   const result = await sweepPage(
-    { ...context, config: { sweepScan: 1000, batchThreshold: 1 } },
+    { ...context, config: { sweepScan: 1000, batchThreshold: 1, batchApi: true } },
     {},
   );
   expect(result.batched).toBe(true);
@@ -253,6 +260,7 @@ it('submits a backlog as one batch, never twice, and collects its results guarde
   await submitBatch(context, batchId);
   await submitBatch(context, randomUUID());
   expect(provider.submitBatch).toHaveBeenCalledOnce();
+  expect(provider.submitBatch.mock.calls[0]![1]).toBe(batchId);
 
   const providerId = `${model}-provider-1`;
   await pollBatches(context);
@@ -262,26 +270,29 @@ it('submits a backlog as one batch, never twice, and collects its results guarde
   );
   expect(pending.rows).toEqual([{ status: 'submitted', checked: true }]);
 
-  outcomes.set(providerId, {
-    state: 'completed',
-    failedLines: 1,
-    results: [
-      { customId: `${one.id}:1`, embedding: vector(1) },
-      { customId: `${changed.id}:1`, embedding: vector(1) },
-      { customId: 'not-a-learning', embedding: vector(1) },
-    ],
-  });
+  outcomes.set(providerId, { state: 'completed', outputFileId: 'out-1', errorFileId: undefined });
+  files.set('out-1', [
+    { customId: `${one.id}:1`, embedding: vector(1) },
+    { customId: `${two.id}:1`, embedding: vector(1) },
+    { customId: `${changed.id}:1`, embedding: vector(1) },
+    { customId: 'not-a-learning', embedding: vector(1) },
+  ]);
   const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
   await pollBatches(context);
-  expect(info).toHaveBeenCalledWith(
-    'Agent Learnings embedding batch completed',
-    expect.objectContaining({ batchId, failedLines: 1 }),
-  );
+  expect(info).toHaveBeenCalledWith('Agent Learnings embedding batch completed', {
+    batchId,
+    reserved: 3,
+    written: 2,
+    rejected: 0,
+  });
+  expect(queue.enqueueEmbeds).toHaveBeenCalledWith([]);
   const stored = await pool.query(
-    'SELECT id, embedding_model AS model FROM learnings WHERE repository = $1 AND embedding IS NOT NULL',
+    'SELECT id, embedding_model AS model FROM learnings WHERE repository = $1 AND embedding IS NOT NULL ORDER BY id',
     [repository],
   );
-  expect(stored.rows).toEqual([{ id: one.id, model }]);
+  expect(stored.rows).toEqual(
+    [one, two].map(({ id }) => ({ id, model })).toSorted((a, b) => a.id.localeCompare(b.id)),
+  );
   const resolved = await pool.query(
     `SELECT status, (SELECT count(*) FROM embedding_batch_items WHERE batch_id = $1) AS items
      FROM embedding_batches WHERE id = $1`,

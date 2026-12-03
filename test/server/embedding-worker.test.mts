@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { Queue, Worker } from 'glide-mq';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { embeddingConfigSchema } from '../../server/embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl } from '../../server/embedding-queues.mjs';
 import { EmbeddingStore } from '../../server/embedding-store.mjs';
-import type { SweptLearning } from '../../server/embedding-store.mjs';
 import { startEmbeddingWorker } from '../../server/embedding-worker.mjs';
 import type { EmbeddingWorker } from '../../server/embedding-worker.mjs';
 import { ProviderError } from '../../server/embeddings.mjs';
-import type { EmbeddingProvider } from '../../server/embeddings.mjs';
+import type { BatchLine, EmbeddingProvider } from '../../server/embeddings.mjs';
 import { Store } from '../../server/store.mjs';
+import { ScopedEmbeddingStore } from './scoped-embedding-store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18 test database');
@@ -25,23 +26,7 @@ const repository = `test-worker/${randomUUID()}`;
 const machine = `test-worker-${randomUUID()}`;
 const vector = (first: number) => Array.from({ length: 1536 }, (_, index) => (index ? 0 : first));
 
-/** The sweep reads every learning in the shared test database; this file's sweep only sees its own. */
-class ScopedStore extends EmbeddingStore {
-  override async sweepPage(
-    after: string,
-    size: number,
-    forModel: string,
-  ): Promise<SweptLearning[]> {
-    const page = await super.sweepPage(after, size, forModel);
-    const { rows } = await pool.query<{ id: string }>(
-      'SELECT id FROM learnings WHERE repository = $1',
-      [repository],
-    );
-    const own = new Set(rows.map(({ id }) => id));
-    return page.filter(({ id }) => own.has(id));
-  }
-}
-
+const batchFiles = new Map<string, BatchLine[]>();
 const batchOutcomes = new Map<string, Awaited<ReturnType<EmbeddingProvider['getBatch']>>>();
 const provider = {
   model,
@@ -50,6 +35,10 @@ const provider = {
   getBatch: vi.fn<EmbeddingProvider['getBatch']>(
     async (id) => batchOutcomes.get(id) ?? { state: 'pending' },
   ),
+  readBatchFile: vi.fn<EmbeddingProvider['readBatchFile']>(async function* (id) {
+    yield* batchFiles.get(id) ?? [];
+  }),
+  cancelBatch: vi.fn<EmbeddingProvider['cancelBatch']>().mockResolvedValue(undefined),
 } satisfies EmbeddingProvider;
 const config = embeddingConfigSchema.parse({
   VALKEY_URL: valkeyUrl,
@@ -69,7 +58,8 @@ async function start() {
   worker = await startEmbeddingWorker({
     connection,
     prefix,
-    store: new ScopedStore(pool),
+    // Sweeps and batch maintenance see only this file's fixtures, never another file's.
+    store: new ScopedEmbeddingStore(pool, repository, model),
     provider,
     config: fastConfig,
   });
@@ -110,6 +100,7 @@ afterEach(async () => {
   provider.embed.mockReset();
   provider.submitBatch.mockReset();
   batchOutcomes.clear();
+  batchFiles.clear();
   await pool.query('DELETE FROM learnings WHERE repository = $1', [repository]);
   await pool.query('DELETE FROM embedding_batches WHERE model = $1', [model]);
 });
@@ -137,16 +128,18 @@ it('embeds queued learning versions in combined provider requests and skips stal
     },
     { timeout: 10_000 },
   );
-  expect(await embeddedModel(stale.id)).toBeNull();
-  const inputs = provider.embed.mock.calls.flatMap(([texts]) => texts);
-  expect(inputs.toSorted()).toEqual(
+  // The repeating sweep may embed the edited version 2 on its own; the queued job for the old
+  // version 1 must never embed anything, so the old text is never sent.
+  const inputs = [...new Set(provider.embed.mock.calls.flatMap(([texts]) => texts))];
+  expect(inputs).not.toContain(`${stale.title}\n${stale.markdown}`);
+  expect(inputs.filter((text) => !text.startsWith('Stale edited')).toSorted()).toEqual(
     current.map(({ title, markdown }) => `${title}\n${markdown}`).toSorted(),
   );
 });
 
-it('logs a provider failure with its status and fails an invalid request without retrying', async () => {
+it('logs a provider failure with its status and fails a request the provider refuses without retrying', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  provider.embed.mockRejectedValue(new ProviderError('rejected', 400, 'req_400'));
+  provider.embed.mockRejectedValue(new ProviderError('unauthorized', 401, 'req_401'));
   const queues = await start();
   const learning = await create('Rejected');
 
@@ -159,8 +152,8 @@ it('logs a provider failure with its status and fails an invalid request without
         job: 'embed',
         attempt: 0,
         name: 'ProviderError',
-        status: 400,
-        requestId: 'req_400',
+        status: 401,
+        requestId: 'req_401',
       }),
     { timeout: 10_000 },
   );
@@ -183,10 +176,11 @@ it('finds learnings that were never queued, submits reserved batches, and collec
   });
   await vi.waitFor(() => expect(provider.submitBatch).toHaveBeenCalledOnce(), { timeout: 10_000 });
 
+  batchFiles.set('out', [{ customId: `${batched.id}:1`, embedding: vector(1) }]);
   batchOutcomes.set(`${model}-provider`, {
     state: 'completed',
-    failedLines: 0,
-    results: [{ customId: `${batched.id}:1`, embedding: vector(1) }],
+    outputFileId: 'out',
+    errorFileId: undefined,
   });
   await vi.waitFor(async () => expect(await embeddedModel(batched.id)).toBe(model), {
     timeout: 10_000,
@@ -231,4 +225,52 @@ it('logs a failing maintenance job and keeps running', async () => {
       }),
     { timeout: 10_000 },
   );
+});
+
+it('writes missing recurring schedules back while the worker runs, after Valkey loses its state', async () => {
+  provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
+  const queues = await start();
+  const schedulers = () =>
+    Promise.all(['sweep', 'batch-poll'].map((name) => queues.maintenance.getJobScheduler(name)));
+  await vi.waitFor(async () => expect((await schedulers()).every(Boolean)).toBe(true));
+
+  // A flush removes every schedule definition; the worker process keeps running.
+  await Promise.all(
+    ['sweep', 'batch-poll'].map((name) => queues.maintenance.removeJobScheduler(name)),
+  );
+  expect(await schedulers()).toEqual([null, null]);
+  const learning = await create('After the flush');
+  const batched = await create('Batched after the flush');
+  const batchId = await new EmbeddingStore(pool).reserveBatch(model, [
+    { id: batched.id, version: 1 },
+  ]);
+  await new EmbeddingStore(pool).markSubmitted(batchId, `${model}-flushed`);
+  batchFiles.set('out', [{ customId: `${batched.id}:1`, embedding: vector(1) }]);
+  batchOutcomes.set(`${model}-flushed`, {
+    state: 'completed',
+    outputFileId: 'out',
+    errorFileId: undefined,
+  });
+
+  // The sweep embeds the new learning and the poll collects the submitted batch again.
+  await vi.waitFor(async () => expect(await embeddedModel(learning.id)).toBe(model), {
+    timeout: 10_000,
+  });
+  await vi.waitFor(async () => expect(await embeddedModel(batched.id)).toBe(model), {
+    timeout: 10_000,
+  });
+  expect((await schedulers()).every(Boolean)).toBe(true);
+});
+
+it('closes the consumers and queues when a schedule cannot be written at startup', async () => {
+  const failure = new TypeError('scheduler unavailable');
+  vi.spyOn(Queue.prototype, 'upsertJobScheduler').mockRejectedValue(failure);
+  const closeConsumer = vi.spyOn(Worker.prototype, 'close');
+  const closeQueue = vi.spyOn(Queue.prototype, 'close');
+
+  await expect(start()).rejects.toBe(failure);
+
+  expect(closeConsumer).toHaveBeenCalledTimes(2);
+  // The worker's own queue clients; the producer opened by start() is closed by afterEach.
+  expect(closeQueue).toHaveBeenCalledTimes(2);
 });

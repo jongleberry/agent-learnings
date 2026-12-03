@@ -52,6 +52,8 @@ export const embeddingSql = {
   inputs: readQuery('embedding-inputs'),
   prune: readQuery('prune-embedding-batches'),
   putEmbeddings: readQuery('put-embeddings'),
+  reject: readQuery('reject-embeddings'),
+  reservations: readQuery('embedding-batch-reservations'),
   reserve: readQuery('reserve-embedding-batch'),
   resolve: readQuery('resolve-embedding-batch'),
   submit: readQuery('submit-embedding-batch'),

@@ -1,7 +1,8 @@
 import { UnrecoverableError, Worker } from 'glide-mq';
 import type { ConnectionOptions, Job } from 'glide-mq';
 import type { EmbeddingConfig } from './embedding-config.mjs';
-import { embedVersions, pollBatches, submitBatch, sweepPage } from './embedding-jobs.mjs';
+import { pollBatches, submitBatch } from './embedding-batches.mjs';
+import { embedVersions, sweepPage } from './embedding-jobs.mjs';
 import type { JobContext } from './embedding-jobs.mjs';
 import {
   EmbeddingQueues,
@@ -18,6 +19,9 @@ import type { EmbeddingProvider } from './embeddings.mjs';
 // A closing worker waits out one blocking read, and delayed retries and schedules are promoted on this
 // interval; one second keeps shutdown and retry latency short at negligible Valkey load.
 const pollTiming = { blockTimeout: 1000, promotionInterval: 1000 } as const;
+// glide-mq keeps schedule definitions in Valkey, so a flushed or restored Valkey loses them. The
+// worker checks for missing ones at least this often and writes them back.
+const scheduleCheckMs = 60_000;
 
 export interface EmbeddingWorker {
   /** The glide-mq consumers, for health checks and event inspection. */
@@ -85,7 +89,7 @@ export async function startEmbeddingWorker(options: {
       ...pollTiming,
       concurrency: config.concurrency,
       batch: { size: config.requestSize, timeout: 500 },
-      limiter: { max: config.jobsPerMinute, duration: 60_000 },
+      limiter: { max: config.requestsPerMinute, duration: 60_000 },
     },
   );
   const maintenanceWorker = new Worker<SweepJob | BatchJob | Record<string, never>, null>(
@@ -104,22 +108,42 @@ export async function startEmbeddingWorker(options: {
   embedWorker.on('error', logWorkerError(queueNames.embed));
   maintenanceWorker.on('error', logWorkerError(queueNames.maintenance));
 
-  await queues.maintenance.upsertJobScheduler(
-    'sweep',
-    { every: config.sweepIntervalMs },
-    { name: 'sweep', data: {}, opts: maintenanceJobOptions('sweep') },
-  );
-  await queues.maintenance.upsertJobScheduler(
-    'batch-poll',
-    { every: config.batchPollIntervalMs },
-    { name: 'batch-poll', data: {}, opts: maintenanceJobOptions('batch-poll') },
+  const schedules = [
+    ['sweep', config.sweepIntervalMs],
+    ['batch-poll', config.batchPollIntervalMs],
+  ] as const;
+  /** Writes each recurring job's schedule; with `onlyMissing`, leaves existing schedules alone. */
+  async function writeSchedules(onlyMissing: boolean) {
+    for (const [name, every] of schedules) {
+      // oxlint-disable-next-line no-await-in-loop -- two writes, in order
+      if (onlyMissing && (await queues.maintenance.getJobScheduler(name))) continue;
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      await queues.maintenance.upsertJobScheduler(
+        name,
+        { every },
+        { name, data: {}, opts: maintenanceJobOptions(name) },
+      );
+    }
+  }
+  let reconciler: NodeJS.Timeout | undefined;
+  async function closeAll() {
+    clearInterval(reconciler);
+    await Promise.all([embedWorker.close(), maintenanceWorker.close()]);
+    await queues.close();
+  }
+  try {
+    await writeSchedules(false);
+  } catch (error) {
+    // A worker without its schedules is incomplete: stop the consumers so the process can exit.
+    await closeAll();
+    throw error;
+  }
+  reconciler = setInterval(
+    () => {
+      writeSchedules(true).catch(logWorkerError(queueNames.maintenance));
+    },
+    Math.min(scheduleCheckMs, ...schedules.map(([, every]) => every)),
   );
 
-  return {
-    consumers: { embed: embedWorker, maintenance: maintenanceWorker },
-    async close() {
-      await Promise.all([embedWorker.close(), maintenanceWorker.close()]);
-      await queues.close();
-    },
-  };
+  return { consumers: { embed: embedWorker, maintenance: maintenanceWorker }, close: closeAll };
 }

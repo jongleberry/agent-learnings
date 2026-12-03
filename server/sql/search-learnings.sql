@@ -17,12 +17,15 @@ WITH search_query AS (
       THEN ts_rank(search_document, words) ELSE 0
     END AS text_rank,
     CASE WHEN $4 IN ('semantic', 'hybrid') THEN
-      NULLIF(embedding <=> $7::vector(1536), 'NaN'::double precision)
+      NULLIF(
+        CASE WHEN embedding_model = $8::text THEN embedding <=> $7::vector(1536) END,
+        'NaN'::double precision
+      )
     END AS distance
   FROM learnings CROSS JOIN search_query
   WHERE repository = $1 AND NOT archived AND id IS DISTINCT FROM $6::uuid
     AND ($4 <> 'text' OR search_document @@ words)
-    AND ($4 <> 'semantic' OR embedding IS NOT NULL)
+    AND ($4 <> 'semantic' OR (embedding IS NOT NULL AND embedding_model = $8::text))
 ), eligible AS (
   SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths, text_rank, distance,
     CASE WHEN has_path_filter THEN cardinality(matched_paths) ELSE NULL END AS path_rank

@@ -7,7 +7,8 @@ import { embeddingConfigSchema } from './embedding-config.mjs';
 import type { EmbeddingConfig } from './embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl, queuePrefix } from './embedding-queues.mjs';
 import { EmbeddingStore } from './embedding-store.mjs';
-import { openAIEmbeddings, queryEmbedder } from './embeddings.mjs';
+import { queryEmbedder } from './embeddings.mjs';
+import { openAIEmbeddings } from './openai.mjs';
 import { Store } from './store.mjs';
 
 const envSchema = z.object({
@@ -109,6 +110,10 @@ async function runWorker(pool: Pool, apiKey: string | undefined, config: Embeddi
     store: new EmbeddingStore(pool),
     provider: openAIEmbeddings(apiKey, config.model),
     config,
+  }).catch(async (error: unknown) => {
+    // The worker closed its consumers and queues; release the pool so the process exits non-zero.
+    await pool.end();
+    throw error;
   });
   process.stdout.write('Agent Learnings embedding worker running\n');
   function stop() {

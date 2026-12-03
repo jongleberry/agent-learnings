@@ -19,12 +19,14 @@ export interface StoredEmbedding extends LearningVersion {
   embedding: number[];
 }
 
-export type BatchStatus = 'pending' | 'submitted' | 'completed' | 'failed';
+export type BatchStatus = 'pending' | 'submitted' | 'completed' | 'partial' | 'failed';
 
 export interface DueBatch {
   id: string;
   providerBatchId: string;
   model: string;
+  /** Submitted more than 25 hours ago, past the provider's 24 hour window. */
+  overdue: boolean;
 }
 
 /** The first id the sweep walks past: the smallest UUID. */
@@ -52,6 +54,16 @@ export class EmbeddingStore {
       model,
     ]);
     return rowCount!;
+  }
+
+  /** Records that the provider permanently rejected these versions, so the sweep skips them. */
+  async rejectVersions(model: string, versions: LearningVersion[]): Promise<void> {
+    if (versions.length === 0) return;
+    await this.pool.query(embeddingSql.reject, [
+      versions.map(({ id }) => id),
+      versions.map(({ version }) => version),
+      model,
+    ]);
   }
 
   async sweepPage(after: string, size: number, model: string): Promise<SweptLearning[]> {
@@ -82,13 +94,22 @@ export class EmbeddingStore {
     return rows;
   }
 
+  /** Every version the batch still holds, including ones whose learning has since changed. */
+  async batchReservations(id: string): Promise<LearningVersion[]> {
+    const { rows } = await this.pool.query<LearningVersion>(embeddingSql.reservations, [id]);
+    return rows;
+  }
+
   async markSubmitted(id: string, providerBatchId: string): Promise<boolean> {
     const { rowCount } = await this.pool.query(embeddingSql.submit, [id, providerBatchId]);
     return rowCount === 1;
   }
 
   /** Ends a batch and releases its reservations; returns the learnings it had reserved. */
-  async resolveBatch(id: string, status: 'completed' | 'failed'): Promise<LearningVersion[]> {
+  async resolveBatch(
+    id: string,
+    status: 'completed' | 'partial' | 'failed',
+  ): Promise<LearningVersion[]> {
     const { rows } = await this.pool.query<LearningVersion>(embeddingSql.resolve, [id, status]);
     return rows;
   }
