@@ -38,6 +38,20 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
     --data '{"repository":"example/payments","mode":"path","paths":["src/payments/retry.ts"]}'
 ```
 
+## Usage
+
+Every learning in a response carries `usage`, so you can tell whether it helps:
+
+```json
+{ "searchHits": 12, "reads": 3, "lastUsedAt": "2026-12-03" }
+```
+
+- `searchHits` counts the times `POST /v1/search` returned the learning, in any mode.
+- `reads` counts the times `GET /v1/learnings/:id` fetched it.
+- `lastUsedAt` is the latest UTC day with either count, or `null` when it was never used.
+
+The counts are stored in UTC daily buckets and updated with one statement per request, after the response data is read, so a response shows the totals from before that request. The `similar` suggestions in a create response, history reads, and writes do not count. A failure to record usage is logged and does not fail the request.
+
 ## Learning input and lifecycle
 
 A learning input supplies `repository`, `paths`, `title`, `markdown`, and `source`. Use `paths: []` for guidance that applies to the whole repository. A source requires `harness`, `model`, and `sessionId`. Add `branch`, `pr`, `commit`, or `evidence` when it helps another agent verify the claim. Source fields describe where it came from. They have no effect on search eligibility.

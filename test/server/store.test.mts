@@ -118,6 +118,7 @@ dbTest(
       note: null,
       machine,
       links: [],
+      usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     });
     await expect(store.get(created.id)).resolves.toEqual(created);
 
@@ -136,6 +137,7 @@ dbTest(
       note: 'Clarify',
       machine: editor,
       links: [],
+      usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     };
     await expect(store.update(created.id, 1, changed, 'Clarify', editor)).resolves.toEqual(
       expected,

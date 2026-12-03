@@ -45,5 +45,5 @@ WITH search_query AS (
   ORDER BY score DESC, id DESC LIMIT $5
 )
 SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths AS "matchedPaths",
-  /* fragment:learning-links */ AS links
+  /* fragment:learning-links */ AS links, /* fragment:learning-usage */ AS usage
 FROM matches AS learning ORDER BY score DESC, id DESC

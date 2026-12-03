@@ -20,6 +20,7 @@ const item: Learning = {
   archived: false,
   machine: 'laptop',
   links: [],
+  usage: { searchHits: 0, reads: 0, lastUsedAt: null },
 };
 const token = 'local-fixture-token-for-test';
 
@@ -34,6 +35,7 @@ function fixture(embed?: (query: string) => Promise<number[]>) {
     archive: vi.fn().mockResolvedValue({ ...item, version: 2, archived: true }),
     link: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue([item]),
+    recordUsage: vi.fn().mockResolvedValue(undefined),
   };
   const app = createApi(store, { embed, enqueueEmbed });
   const request = async (method: string, path: string, body?: unknown) =>
@@ -115,6 +117,8 @@ describe('REST contract', () => {
       indexing: 'pending',
     });
     expect(store.create).toHaveBeenCalledWith(input, 'laptop');
+    // Suggestions on create are not usage.
+    expect(store.recordUsage).not.toHaveBeenCalled();
     expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 1 });
     expect(store.search).toHaveBeenCalledWith(
       { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
@@ -147,6 +151,49 @@ describe('REST contract', () => {
     expect((await request('GET', endpoint)).status).toBe(404);
     store.history.mockResolvedValueOnce([]);
     expect((await request('GET', `${endpoint}/history`)).status).toBe(404);
+  });
+
+  it('counts a read only when a learning is fetched by id', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    await request('GET', endpoint);
+    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('read', [id]);
+    store.recordUsage.mockClear();
+    store.get.mockResolvedValueOnce(null);
+    await request('GET', endpoint);
+    await request('GET', `${endpoint}/history`);
+    expect(store.recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('counts every returned learning once per search, in any mode, and skips empty results', async () => {
+    const other = { ...item, id: targetId };
+    const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
+    const counted = await Promise.all(
+      ['path', 'text', 'semantic', 'hybrid'].map(async (mode) => {
+        const { request, store } = fixture(vi.fn().mockResolvedValue([1, 2]));
+        store.search.mockResolvedValue([item, other]);
+        await request('POST', '/v1/search', { ...base, mode });
+        return store.recordUsage.mock.calls;
+      }),
+    );
+    expect(counted).toEqual(Array.from({ length: 4 }, () => [['search', [id, targetId]]]));
+
+    const { request, store } = fixture();
+    store.search.mockResolvedValue([]);
+    await request('POST', '/v1/search', { ...base, mode: 'text' });
+    expect(store.recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('serves reads when counting usage fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { request, store } = fixture();
+    store.recordUsage.mockRejectedValue(new Error('write failed'));
+    const result = await request('GET', `/v1/learnings/${id}`);
+    expect(result.status).toBe(200);
+    expect(log).toHaveBeenCalledWith('Agent Learnings could not record usage', {
+      kind: 'read',
+      name: 'Error',
+    });
   });
 
   it('reports conflicts and does not undo a successful revision when queueing fails', async () => {

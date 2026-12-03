@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import type { Context } from 'hono';
 import { z } from 'zod';
 import {
   archiveSchema,
@@ -12,14 +11,23 @@ import {
   updateSchema,
 } from '../shared/contracts.mjs';
 import type { Learning } from '../shared/contracts.mjs';
+import { parseBody, requireLearning } from './api-support.mjs';
+import type { ApiEnv } from './api-support.mjs';
 import { describeError, tryEmbed } from './embeddings.mjs';
 import type { Embed } from './embeddings.mjs';
 import type { Store } from './store.mjs';
 
-type ApiEnv = { Variables: { machine: string } };
 type Persistence = Pick<
   Store,
-  'authenticate' | 'create' | 'get' | 'history' | 'update' | 'archive' | 'link' | 'search'
+  | 'authenticate'
+  | 'create'
+  | 'get'
+  | 'history'
+  | 'update'
+  | 'archive'
+  | 'link'
+  | 'search'
+  | 'recordUsage'
 >;
 
 export interface ApiOptions {
@@ -27,26 +35,6 @@ export interface ApiOptions {
   embed?: Embed | undefined;
   /** Queues the embedding of one saved learning version; without it, nothing is indexed. */
   enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
-}
-
-async function parseBody<T>(context: Context<ApiEnv>, schema: z.ZodType<T>): Promise<T> {
-  if (
-    context.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
-  ) {
-    throw new HTTPException(415, { message: 'Expected application/json' });
-  }
-  let value: unknown;
-  try {
-    value = await context.req.json<unknown>();
-  } catch (cause) {
-    throw new HTTPException(400, { message: 'Invalid JSON', cause });
-  }
-  return schema.parse(value);
-}
-
-function requireLearning(learning: Learning | null): Learning {
-  if (learning === null) throw new HTTPException(404, { message: 'Learning not found' });
-  return learning;
 }
 
 export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {
@@ -63,6 +51,22 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
         version: learning.version,
         ...describeError(error),
       });
+    }
+  }
+
+  /**
+   * Counts the learnings a request returned, in one statement. The read is already served, so a
+   * counting failure is logged instead of failing it.
+   */
+  async function recordUsage(kind: 'search' | 'read', learnings: Learning[]) {
+    if (learnings.length === 0) return;
+    try {
+      await store.recordUsage(
+        kind,
+        learnings.map(({ id }) => id),
+      );
+    } catch (error) {
+      console.error('Agent Learnings could not record usage', { kind, ...describeError(error) });
     }
   }
 
@@ -137,7 +141,9 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
     }
   });
   app.get('/v1/learnings/:id', async (context) => {
-    return context.json(requireLearning(await store.get(idSchema.parse(context.req.param('id')))));
+    const learning = requireLearning(await store.get(idSchema.parse(context.req.param('id'))));
+    await recordUsage('read', [learning]);
+    return context.json(learning);
   });
   app.get('/v1/learnings/:id/history', async (context) => {
     const revisions = await store.history(idSchema.parse(context.req.param('id')));
@@ -186,14 +192,18 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
   app.post('/v1/search', async (context) => {
     const input = await parseBody(context, searchSchema);
     if (input.mode === 'path' || input.mode === 'text') {
-      return context.json({ results: await store.search(input), mode: input.mode });
+      const results = await store.search(input);
+      await recordUsage('search', results);
+      return context.json({ results, mode: input.mode });
     }
     const embedding = await tryEmbed(embed, input.query!);
     if (!embedding && input.mode === 'semantic') {
       throw new HTTPException(503, { message: 'Semantic search is unavailable' });
     }
     const mode = embedding ? input.mode : 'text';
-    return context.json({ results: await store.search({ ...input, mode }, embedding), mode }, 200);
+    const results = await store.search({ ...input, mode }, embedding);
+    await recordUsage('search', results);
+    return context.json({ results, mode }, 200);
   });
   return app;
 }

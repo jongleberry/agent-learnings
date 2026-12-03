@@ -87,6 +87,15 @@ interface Link {
   source: Source;
   machine: string;
 }
+/** How often a learning was used, totaled over all days. Counts exclude the request that reads them. */
+interface Usage {
+  /** Times it was returned by search. */
+  searchHits: number;
+  /** Times it was fetched by id. */
+  reads: number;
+  /** The most recent UTC day (YYYY-MM-DD) it was used, or null if it never was. */
+  lastUsedAt: string | null;
+}
 export interface Learning extends LearningInput {
   id: string;
   version: number;
@@ -94,5 +103,6 @@ export interface Learning extends LearningInput {
   note: string | null;
   machine: string;
   links: Link[];
+  usage: Usage;
   matchedPaths?: string[];
 }

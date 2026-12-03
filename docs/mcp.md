@@ -18,6 +18,8 @@ All successful tools return the HTTP response body under `structuredContent.resu
 | `archive` | `{id, input: {version, note, source, relatedId?}}`                         | Archived learning                           |
 | `link`    | `{id, input: {targetId, reason, source}}`                                  | `{linked: true}`                            |
 
+Every learning an MCP tool returns includes `usage: {searchHits, reads, lastUsedAt}`. The `search` tool counts the learnings it returns and `get` counts a read; the `similar` list from `add`, `history`, and writes do not count. See [usage](api.md#usage).
+
 The [HTTP reference](api.md) defines each input and the search and versioning behavior. The `input` wrapper belongs to MCP. The underlying HTTP endpoint and CLI take the object directly.
 
 ## Search a diff

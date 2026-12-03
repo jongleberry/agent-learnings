@@ -4,7 +4,11 @@ import type { Learning, LearningInput, SearchInput, Source } from '../shared/con
 import { readMigrations, sql } from './store-queries.mjs';
 import { transaction } from './store-transaction.mjs';
 
-type HistoryRow = { snapshots: Omit<Learning, 'links'>[]; links: Learning['links'] };
+type HistoryRow = {
+  snapshots: Omit<Learning, 'links' | 'usage'>[];
+  links: Learning['links'];
+  usage: Learning['usage'];
+};
 
 function hashToken(token: string): Buffer {
   return createHash('sha256').update(token).digest();
@@ -71,8 +75,8 @@ export class Store {
 
   async history(id: string): Promise<Learning[]> {
     const { rows } = await this.pool.query<HistoryRow>(sql.history, [id]);
-    return rows.flatMap(({ snapshots, links }) =>
-      snapshots.map((snapshot) => ({ ...snapshot, links })),
+    return rows.flatMap(({ snapshots, links, usage }) =>
+      snapshots.map((snapshot) => ({ ...snapshot, links, usage })),
     );
   }
 
@@ -124,6 +128,14 @@ export class Store {
       // The successful UPDATE holds the row until the transaction ends.
       return rows[0]!;
     });
+  }
+
+  /**
+   * Counts one search hit or read for each given learning in today's bucket, in one statement.
+   * Ids that do not exist are skipped.
+   */
+  async recordUsage(kind: 'search' | 'read', ids: string[]): Promise<void> {
+    await this.pool.query(sql.recordUsage, [ids, kind]);
   }
 
   async link(

@@ -10,5 +10,5 @@ WITH changed AS (
   SELECT changed.id, changed.version, to_jsonb(changed) FROM changed
 )
 SELECT id, repository, paths, title, markdown, source, version, archived, note, machine,
-  /* fragment:learning-links */ AS links
+  /* fragment:learning-links */ AS links, /* fragment:learning-usage */ AS usage
 FROM changed AS learning

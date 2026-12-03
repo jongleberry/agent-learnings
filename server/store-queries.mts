@@ -6,9 +6,12 @@ function readSql(path: string): string {
 
 // Rendering the shared projection into each statement keeps its scan visible in query plans.
 const learningLinks = readSql('fragments/learning-links').trim();
+const learningUsage = readSql('fragments/learning-usage').trim();
 
 function readQuery(name: string): string {
-  return readSql(name).replaceAll('/* fragment:learning-links */', learningLinks);
+  return readSql(name)
+    .replaceAll('/* fragment:learning-links */', learningLinks)
+    .replaceAll('/* fragment:learning-usage */', learningUsage);
 }
 
 const migrationsDirectory = new URL('./sql/migrations/', import.meta.url);
@@ -37,6 +40,7 @@ export const sql = {
   history: readQuery('learning-history'),
   link: readQuery('insert-link'),
   provision: readQuery('provision-machine'),
+  recordUsage: readQuery('record-usage'),
   search: readQuery('search-learnings'),
   update: readQuery('update-learning'),
 };
