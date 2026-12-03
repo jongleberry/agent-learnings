@@ -65,7 +65,7 @@ Every write records the machine associated with the token. Its `source` requires
 
 Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
-pnpm 11 refuses packages published less than 24 hours ago, including in frozen installs. To ship an urgent security fix sooner, set the exact fixed version in `package.json` (or, for a transitive dependency, an `overrides` entry in `pnpm-workspace.yaml`), add the same `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, and regenerate the lockfile. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. Remove the exception once the release is a day old.
+pnpm 11's default release-age policy makes `pnpm install --frozen-lockfile` refuse lockfile entries published less than 24 hours ago. When resolving new versions, it falls back to a younger release only if no version in the range is a day old. To ship an urgent security fix sooner, set the exact fixed version in `package.json` (or, for a transitive dependency, an `overrides` entry in `pnpm-workspace.yaml`), add the same `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, and regenerate the lockfile. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. Remove the exception once the release is a day old.
 
 ## License
 
