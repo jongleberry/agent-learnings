@@ -1,0 +1,49 @@
+# Write tool examples
+
+MCP tool names may carry a client prefix. Successful results are under `structuredContent.result`. The CLI takes the inner JSON as a positional argument. The full contracts are in `docs/api.md` and `docs/mcp.md`.
+
+## Add
+
+```json
+{
+  "input": {
+    "repository": "example/payments",
+    "paths": ["test/payments/"],
+    "title": "Payment tests fail with ECONNRESET under --shard: retry.test.ts and server.test.ts share port 8080",
+    "markdown": "Applies when `pnpm test` runs sharded. Both files bind port 8080. Set `PORT=0` or put them in separate shards. Evidence: PR 41.",
+    "source": {
+      "harness": "claude-code",
+      "model": "opus",
+      "sessionId": "sess-1",
+      "pr": 41,
+      "evidence": "ECONNRESET 127.0.0.1:8080 only under --shard"
+    }
+  }
+}
+```
+
+The result is `{learning, similar, similarity}`. Read each `similar` entry before deciding to keep your new learning.
+
+## Update
+
+Read the current version with `get` first. The update takes the complete learning plus `version` and `note`: `{id, input: {repository, paths, title, markdown, source, version, note}}`. Keep the fields you want to keep.
+
+## Archive a duplicate
+
+Archive the newer or weaker record. `relatedId` is the learning you keep.
+
+```json
+{
+  "id": "018f164f-2e8e-7fff-b000-000000000001",
+  "input": {
+    "version": 1,
+    "note": "Duplicate of the shared-port learning, which already covers these files.",
+    "relatedId": "018f164f-2e8e-7fff-b000-000000000002",
+    "source": { "harness": "claude-code", "model": "opus", "sessionId": "sess-1" }
+  }
+}
+```
+
+## Link two related learnings
+
+If the other record covers a separate cause, such as a timeout setting that interacts with retries, keep both: `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` to see how a disputed learning changed.
