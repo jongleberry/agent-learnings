@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { openAIEmbeddings, tryEmbed } from '../src/embeddings.js';
+import { openAIEmbeddings, tryEmbed } from '../../server/embeddings.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 

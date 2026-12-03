@@ -2,15 +2,14 @@
 
 Share repository lessons between coding agents. Search before planning or reviewing, and save verified gotchas with the files they apply to and the evidence behind them.
 
-Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 22.18 or newer and PostgreSQL 18 or newer with pgvector.
+Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with pgvector.
 
 ## Run locally
 
-Start PostgreSQL, compile the service, and provision a machine token.
+With pnpm installed, start PostgreSQL, compile the service, and provision a machine token.
 
 ```sh
 docker compose up -d --wait db
-corepack enable
 pnpm install --frozen-lockfile
 pnpm build
 export DATABASE_URL=postgresql://agent_learnings:agent_learnings@127.0.0.1:55432/agent_learnings
@@ -21,13 +20,13 @@ pnpm start
 
 Save the value printed by the token command as `AGENT_LEARNINGS_TOKEN` in your shell or MCP client's environment. Each machine can use its own token. Running the command again with the same machine name replaces the previous token. The service defaults to `127.0.0.1:8787`. Set `AGENT_LEARNINGS_URL` when clients use another address.
 
-To run the app in Docker as well, use `docker compose run --rm app node dist/server.js migrate` and `docker compose run --rm app node dist/server.js token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run migrations before starting a fresh deployment.
+To run the app in Docker as well, use `docker compose run --rm app node dist/server/server.mjs migrate` and `docker compose run --rm app node dist/server/server.mjs token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run migrations before starting a fresh deployment.
 
 Set `OPENAI_API_KEY` on the server to enable semantic search. The server sends the learning title and Markdown for indexing, and the query text for semantic search, to OpenAI. File and keyword search work without a key. If indexing a revision fails, run `pnpm start reindex` with the key set to index up to 50 pending revisions per invocation.
 
 ## Use the CLI and MCP
 
-Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/cli.js` or install the package locally with `npm install --global .` after building.
+Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/client/cli.mjs` or install the package locally with `npm install --global .` after building.
 
 ```sh
 agent-learnings search '{"repository":"Vouchington/Vouchington","mode":"path","paths":["src/payments/charge.ts"]}'

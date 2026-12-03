@@ -1,6 +1,6 @@
 # MCP reference
 
-Agent Learnings runs as a local stdio server. It forwards calls to the [HTTP API](api.md) using the machine token from its environment. Install the Claude Code or Codex plugin, or register `agent-learnings mcp` as a stdio command in your client. Make sure `agent-learnings` is on the client's PATH. From a built checkout you can instead run `node /absolute/path/to/dist/cli.js mcp`.
+Agent Learnings runs as a local stdio server. It forwards calls to the [HTTP API](api.md) using the machine token from its environment. Install the Claude Code or Codex plugin, or register `agent-learnings mcp` as a stdio command in your client. Make sure `agent-learnings` is on the client's PATH. From a built checkout you can instead run `node /absolute/path/to/dist/client/cli.mjs mcp`.
 
 Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARNINGS_URL` if the service is away from the default local address. Use an `https://` URL for any remote service, because the token travels with every request; plain `http://` is only for the loopback default. Use the client's secret configuration for the token.
 

@@ -15,5 +15,11 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": [
+    "client/**/*.mts",
+    "server/**/*.mts",
+    "shared/**/*.mts",
+    "test/**/*.mts",
+    "vitest.config.mts"
+  ]
 }

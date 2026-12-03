@@ -1,4 +1,4 @@
-import { changedPaths, operate } from './cli-api.js';
+import { changedPaths, operate } from './cli-api.mjs';
 
 const help = `Usage: agent-learnings <command> [id] [JSON] [--changed [--base REF]]
 
@@ -28,7 +28,7 @@ export async function runCli(
   const rest = args.slice(1);
   if (command === 'mcp') {
     if (rest.length) throw new Error('mcp takes no arguments');
-    const { startMcp } = await import('./mcp.js');
+    const { startMcp } = await import('./mcp.mjs');
     await startMcp(env);
     return undefined;
   }

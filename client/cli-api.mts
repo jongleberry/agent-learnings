@@ -6,7 +6,7 @@ import {
   linkSchema,
   searchSchema,
   updateSchema,
-} from './contracts.js';
+} from '../shared/contracts.mjs';
 
 const execFileAsync = promisify(execFile);
 

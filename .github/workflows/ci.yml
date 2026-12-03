@@ -25,11 +25,10 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - run: pnpm build
       - run: pnpm lint:package
       - run: npm pack --dry-run
       - name: Lint workflows and scan committed secrets
@@ -48,7 +47,7 @@ jobs:
           curl --fail --silent --show-error --location --max-time 60 --output "$RUNNER_TEMP/scc.tar.gz" https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_x86_64.tar.gz
           echo "c7328436d3027f4357d3d7853f7dc3ac2bbcb4ca08f1adad91a27c593884079b  $RUNNER_TEMP/scc.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/scc.tar.gz" -C "$RUNNER_TEMP" scc
-          "$RUNNER_TEMP/scc" --by-file --format json src | jq -e '[.[].Files[]] | length > 0 and all(.[]; .Complexity <= 50)'
+          "$RUNNER_TEMP/scc" --by-file --format json client server shared | jq -e '[.[].Files[]] | length > 0 and all(.[]; .Complexity <= 50)'
       - name: Lint and build the container
         run: |
           curl --fail --silent --show-error --location --max-time 60 --output "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
@@ -83,7 +82,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
