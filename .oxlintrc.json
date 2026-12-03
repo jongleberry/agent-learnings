@@ -6,6 +6,8 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error"
   },
-  "overrides": [{ "files": ["test/**/*.mts"], "rules": { "max-lines": ["error", { "max": 500 }] } }],
+  "overrides": [
+    { "files": ["test/**/*.mts"], "rules": { "max-lines": ["error", { "max": 500 }] } }
+  ],
   "ignorePatterns": ["dist/**", "coverage/**"]
 }
