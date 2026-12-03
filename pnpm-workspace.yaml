@@ -1,2 +1,4 @@
 engineStrict: true
+# GitHub's dependency graph requires a single-document pnpm lockfile.
+pmOnFail: ignore
 saveExact: true

@@ -6,7 +6,9 @@ Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a s
 
 ## Run locally
 
-With pnpm installed, start PostgreSQL, compile the service, and provision a machine token.
+Install the pnpm version pinned in `package.json` and check `pnpm --version` before starting. The `pmOnFail: ignore` setting disables automatic version switching, so a directly invoked pnpm runs the version already on `PATH`.
+
+Start PostgreSQL, compile the service, and provision a machine token.
 
 ```sh
 docker compose up -d --wait db
@@ -50,7 +52,13 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
-pnpm's default release-age policy makes `pnpm install --frozen-lockfile` refuse lockfile entries published less than 24 hours ago. When resolving new versions, it falls back to a younger release only if no version in the range is a day old. To ship an urgent security fix sooner in source and container installs, add the fixed `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. For a direct dependency, set that exact version in `package.json`. For a transitive one, refresh the lockfile within the parent's range, or upgrade the parent to a release that allows the fix; do not use overrides. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. A global npm install of the CLI resolves dependencies on its own, so it gets the fix only from a published release whose dependency ranges require it. Remove the exception once the release is a day old.
+### Urgent dependency security fixes
+
+If pnpm's release-age check blocks a security patch, run `pnpm audit --fix=update` from the branch that still locks the vulnerable release. pnpm 12 can update the lockfile and add an exact `package@version` entry to `minimumReleaseAgeExclude` for an advisory's patched version. Review the diff against the advisory. If audit leaves the target advisory open or proposes unrelated fixes, discard the audit-generated changes to `pnpm-lock.yaml` and `pnpm-workspace.yaml` while preserving any edits you had before running audit. Then use the targeted procedure below. A fixed version outside an exact direct dependency pin requires a change to `package.json`.
+
+If a security PR already locks the fixed version, add the exact exception to `pnpm-workspace.yaml`. When applying a patch manually, add the same exception and update the dependency. Set the fixed version in `package.json` for a direct dependency. For a transitive dependency, refresh the lockfile within its parent's supported range or upgrade the parent to a release that admits the fix. In each case, verify the resolved version in `pnpm-lock.yaml` and run a fresh `pnpm install --frozen-lockfile`. Remove the exception once a frozen install passes without it.
+
+This lockfile procedure covers source and container installs. To deliver a transitive fix to users who install the CLI with npm, publish with a dependency range that requires the fix and verify the resolved version in a fresh install of the packed CLI.
 
 ## License
 
