@@ -15,5 +15,5 @@ COPY --from=build /app/dist ./dist
 
 ENV HOST=0.0.0.0 PORT=8787 NODE_ENV=production
 EXPOSE 8787
-USER node
+USER 1000:1000
 CMD ["node", "dist/server.js"]
