@@ -45,12 +45,5 @@ WITH search_query AS (
   ORDER BY score DESC, id DESC LIMIT $5
 )
 SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths AS "matchedPaths",
-  COALESCE((
-    SELECT jsonb_agg(jsonb_build_object(
-      'id', link.id, 'fromId', link.from_id, 'toId', link.to_id,
-      'reason', link.reason, 'source', link.source, 'machine', link.machine
-    ) ORDER BY link.id)
-    FROM learning_links AS link
-    WHERE link.from_id = learning.id OR link.to_id = learning.id
-  ), '[]'::jsonb) AS links
+  learning_links_json(learning.id) AS links
 FROM matches AS learning ORDER BY score DESC, id DESC

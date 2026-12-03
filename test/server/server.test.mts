@@ -140,9 +140,15 @@ it('serves on loopback and closes HTTP and PostgreSQL on shutdown', async () => 
     },
     expect.any(Function),
   );
+  const disposed = Promise.withResolvers<void>();
+  server[Symbol.asyncDispose].mockReturnValue(disposed.promise);
   process.emit('SIGTERM');
-  await ended.promise;
+  await new Promise((resolve) => setImmediate(resolve));
   expect(server[Symbol.asyncDispose]).toHaveBeenCalledOnce();
+  expect(mocks.end).not.toHaveBeenCalled();
+  disposed.resolve();
+  await ended.promise;
+  expect(mocks.end).toHaveBeenCalledOnce();
 });
 
 it('reports server errors and releases the database', async () => {

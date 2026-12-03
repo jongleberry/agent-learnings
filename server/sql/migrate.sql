@@ -53,6 +53,19 @@ CREATE TABLE IF NOT EXISTS learning_links (
 );
 
 CREATE INDEX IF NOT EXISTS learning_links_to_idx ON learning_links (to_id);
+
+CREATE OR REPLACE FUNCTION learning_links_json(learning_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'id', link.id, 'fromId', link.from_id, 'toId', link.to_id,
+    'reason', link.reason, 'source', link.source, 'machine', link.machine
+  ) ORDER BY link.id), '[]'::jsonb)
+  FROM learning_links AS link
+  WHERE link.from_id = learning_id OR link.to_id = learning_id
+$$;
+
+COMMENT ON FUNCTION learning_links_json(uuid) IS
+  'The one projection of a learning''s links that every read query returns.';
 CREATE INDEX IF NOT EXISTS learnings_active_repository_idx ON learnings (repository)
   WHERE NOT archived;
 CREATE INDEX IF NOT EXISTS learnings_active_text_idx ON learnings USING gin (search_document)
