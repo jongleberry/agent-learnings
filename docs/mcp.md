@@ -60,6 +60,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once; the retry may create a duplicate. Afterward, run a `text` search for the title and, if two matching records exist, archive the newer one with the older one as `relatedId`. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once; the retry may create a duplicate. Afterward, run a `text` search for the title and compare each match's paths and guidance with the record you added. Archive the newer record, with the older one as `relatedId`, only when both give the same guidance for the same paths. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
 
 For when to search, create, revise, link, or archive, see the [plugin skill](../plugins/codex/skills/agent-learnings/SKILL.md).
