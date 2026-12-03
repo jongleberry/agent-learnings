@@ -8,8 +8,8 @@ import {
   linkSchema,
   searchSchema,
   updateSchema,
-} from './contracts.js';
-import { operate } from './cli-api.js';
+} from '../shared/contracts.mjs';
+import { operate } from './cli-api.mjs';
 
 function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
   const server = new McpServer({ name: 'agent-learnings', version: '1.0.0' });

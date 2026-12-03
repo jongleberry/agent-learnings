@@ -61,9 +61,12 @@ export const searchSchema = z
       context.addIssue({ code: 'custom', path: ['query'], message: 'Supply a query' });
     }
   });
-export const updateSchema = learningInputSchema.extend({ version: z.int().positive(), note });
+// Revisions are PostgreSQL integers.
+const revisionVersion = z.int().positive().max(2_147_483_647);
+
+export const updateSchema = learningInputSchema.extend({ version: revisionVersion, note });
 export const archiveSchema = z.strictObject({
-  version: z.int().positive(),
+  version: revisionVersion,
   note,
   source: sourceSchema,
   relatedId: idSchema.optional(),

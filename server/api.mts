@@ -10,11 +10,11 @@ import {
   linkSchema,
   searchSchema,
   updateSchema,
-} from './contracts.js';
-import type { Learning } from './contracts.js';
-import { tryEmbed } from './embeddings.js';
-import type { Embed } from './embeddings.js';
-import type { Store } from './store.js';
+} from '../shared/contracts.mjs';
+import type { Learning } from '../shared/contracts.mjs';
+import { tryEmbed } from './embeddings.mjs';
+import type { Embed } from './embeddings.mjs';
+import type { Store } from './store.mjs';
 
 type ApiEnv = { Variables: { machine: string } };
 type Persistence = Pick<

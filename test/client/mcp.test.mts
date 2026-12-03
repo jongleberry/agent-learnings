@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { startMcp } from '../src/mcp.js';
+import { startMcp } from '../../client/mcp.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -80,7 +80,7 @@ it('starts the stdio transport from the CLI', async () => {
   const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
   const connect = vi.spyOn(McpServer.prototype, 'connect').mockResolvedValue(undefined);
   try {
-    const { runCli } = await import('../src/cli-core.js');
+    const { runCli } = await import('../../client/cli-core.mjs');
     expect(await runCli(['mcp'], {})).toBeUndefined();
     expect(connect).toHaveBeenCalledWith(expect.any(StdioServerTransport));
   } finally {

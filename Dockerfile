@@ -1,19 +1,25 @@
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS toolchain
 
 WORKDIR /app
+# Install the pnpm that package.json names, verified against the lockfile's digest.
+COPY package.json pnpm-lock.yaml scripts/install-pnpm.mjs ./
+RUN node install-pnpm.mjs && rm install-pnpm.mjs
+
+FROM toolchain AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile
 COPY tsconfig*.json ./
-COPY src ./src
+COPY client ./client
+COPY server ./server
+COPY shared ./shared
 RUN pnpm build
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-WORKDIR /app
+FROM toolchain
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN corepack enable && pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile
 COPY --from=build /app/dist ./dist
 
 ENV HOST=0.0.0.0 PORT=8787 NODE_ENV=production
 EXPOSE 8787
 USER 1000:1000
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/server/server.mjs"]

@@ -1,4 +1,4 @@
 {
-  "entry": ["src/cli.ts!", "src/server.ts!"],
-  "project": ["src/**/*.ts!", "test/**/*.ts"]
+  "entry": ["client/cli.mts!", "server/server.mts!"],
+  "project": ["client/**/*.mts!", "server/**/*.mts!", "shared/**/*.mts!", "test/**/*.mts"]
 }

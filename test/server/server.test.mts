@@ -21,8 +21,8 @@ vi.mock('pg', async (original) => {
   }
   return { ...actual, Pool: TestPool };
 });
-vi.mock('../src/store.js', async (original) => {
-  const actual = await original<typeof import('../src/store.js')>();
+vi.mock('../../server/store.mjs', async (original) => {
+  const actual = await original<typeof import('../../server/store.mjs')>();
   class TestStore extends actual.Store {
     override migrate = mocks.migrate;
     override provision = mocks.provision;
@@ -34,13 +34,13 @@ vi.mock('../src/store.js', async (original) => {
 
 const originalArgv = process.argv;
 const originalExitCode = process.exitCode;
-let server: EventEmitter & { close: ReturnType<typeof vi.fn> };
+let server: EventEmitter & { [Symbol.asyncDispose]: ReturnType<typeof vi.fn> };
 let output: PromiseWithResolvers<string>;
 let reported: PromiseWithResolvers<unknown>;
 
 async function boot(...args: string[]) {
   process.argv = [...originalArgv.slice(0, 2), ...args];
-  await import('../src/server.js');
+  await import('../../server/server.mjs');
 }
 
 beforeEach(() => {
@@ -60,7 +60,7 @@ beforeEach(() => {
     reported.resolve(detail),
   );
   server = Object.assign(new EventEmitter(), {
-    close: vi.fn((callback: () => void) => callback()),
+    [Symbol.asyncDispose]: vi.fn().mockResolvedValue(undefined),
   });
   mocks.serve.mockImplementation((_options: unknown, callback: () => void) => {
     callback();
@@ -140,9 +140,15 @@ it('serves on loopback and closes HTTP and PostgreSQL on shutdown', async () => 
     },
     expect.any(Function),
   );
+  const disposed = Promise.withResolvers<void>();
+  server[Symbol.asyncDispose].mockReturnValue(disposed.promise);
   process.emit('SIGTERM');
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(server[Symbol.asyncDispose]).toHaveBeenCalledOnce();
+  expect(mocks.end).not.toHaveBeenCalled();
+  disposed.resolve();
   await ended.promise;
-  expect(server.close).toHaveBeenCalledOnce();
+  expect(mocks.end).toHaveBeenCalledOnce();
 });
 
 it('reports server errors and releases the database', async () => {

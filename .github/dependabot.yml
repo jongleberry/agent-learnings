@@ -7,10 +7,10 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # TypeScript 7.0 lacks the compiler API dependency-cruiser needs. Revisit with 7.1.
+      # Upgrade TypeScript majors by hand; they can change strictness and emitted modules.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
-      # Keep the declarations aligned with the Node 22 runtime floor.
+      # Keep the declarations aligned with the Node 26 runtime floor.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApi } from '../src/api.js';
-import type { Learning, LearningInput } from '../src/contracts.js';
+import { createApi } from '../../server/api.mjs';
+import type { Learning, LearningInput } from '../../shared/contracts.mjs';
 
 const id = '018f164f-2e8e-7fff-b000-000000000001';
 const targetId = '018f164f-2e8e-7fff-b000-000000000002';
@@ -170,6 +170,18 @@ describe('REST contract', () => {
     );
     store.link.mockResolvedValueOnce(false);
     expect((await request('POST', `${endpoint}/links`, link)).status).toBe(404);
+  });
+
+  it('rejects revision versions beyond the PostgreSQL integer range before persisting', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    const version = 2_147_483_648;
+    const update = { ...input, version, note: 'Clarify the requirement' };
+    expect((await request('PATCH', endpoint, update)).status).toBe(400);
+    const archive = { version, note: 'Duplicate', source };
+    expect((await request('POST', `${endpoint}/archive`, archive)).status).toBe(400);
+    expect(store.update).not.toHaveBeenCalled();
+    expect(store.archive).not.toHaveBeenCalled();
   });
 
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {

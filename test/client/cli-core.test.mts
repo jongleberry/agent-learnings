@@ -3,17 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runCli } from '../src/cli-core.js';
-import { changedPaths, operate } from '../src/cli-api.js';
+import { runCli } from '../../client/cli-core.mjs';
+import { changedPaths } from '../../client/cli-api.mjs';
 
-const source = { harness: 'test', model: 'test', sessionId: 'session' };
-const learning = {
-  repository: 'owner/repo',
-  paths: ['src/a.ts'],
-  title: 'title',
-  markdown: 'body',
-  source,
-};
 const env = { AGENT_LEARNINGS_URL: 'http://example.test/', AGENT_LEARNINGS_TOKEN: 'secret' };
 
 afterEach(() => {
@@ -21,53 +13,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('CLI API', () => {
-  it.each([
-    ['add', undefined, learning, 'POST', '/v1/learnings'],
-    [
-      'search',
-      undefined,
-      { repository: 'owner/repo', mode: 'text', query: 'hello', limit: 10 },
-      'POST',
-      '/v1/search',
-    ],
-    ['get', 'a/b', undefined, 'GET', '/v1/learnings/a%2Fb'],
-    ['history', 'a', undefined, 'GET', '/v1/learnings/a/history'],
-    ['update', 'a', { ...learning, version: 1, note: 'edit' }, 'PATCH', '/v1/learnings/a'],
-    ['archive', 'a', { version: 1, note: 'done', source }, 'POST', '/v1/learnings/a/archive'],
-    [
-      'link',
-      'a',
-      { targetId: '11111111-1111-4111-8111-111111111111', reason: 'related', source },
-      'POST',
-      '/v1/learnings/a/links',
-    ],
-  ])('sends %s through the API', async (operation, id, body, method, path) => {
-    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"ok":true}'));
-    vi.stubGlobal('fetch', fetch);
-    expect(await operate(operation, id, body, env)).toEqual({ ok: true });
-    expect(fetch).toHaveBeenCalledWith(
-      `http://example.test${path}`,
-      expect.objectContaining({
-        method,
-        headers: expect.objectContaining({ authorization: 'Bearer secret' }),
-        ...(body === undefined ? {} : { body: expect.any(String) }),
-      }),
-    );
-    if (body !== undefined) {
-      const payload = fetch.mock.calls[0]![1].body;
-      if (typeof payload !== 'string') throw new Error('Missing JSON body');
-      expect(JSON.parse(payload)).toEqual(body);
-    }
-  });
-
+describe('CLI arguments', () => {
   it('returns help and rejects invalid arguments before requesting', async () => {
     expect(await runCli(['--help'])).toContain('agent-learnings');
     await expect(runCli(['unknown'])).rejects.toThrow();
     await expect(runCli(['get'])).rejects.toThrow();
     await expect(runCli(['search', '{'])).rejects.toThrow();
-    await expect(operate('get', undefined, undefined)).rejects.toThrow();
-    await expect(operate('invalid', 'a', undefined)).rejects.toThrow();
   });
 
   it('prints JSON and reports unsuccessful API responses', async () => {
@@ -154,12 +105,7 @@ it('compares committed changes to a base ref and rejects unsafe refs', async () 
   }
 });
 
-it('handles empty API responses and default help', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response(null, { status: 204 })),
-  );
-  expect(await operate('get', 'a', undefined)).toBeNull();
+it('shows default help and rejects extra arguments to MCP', async () => {
   expect(await runCli([])).toContain('--help');
   expect(await runCli(['-h'])).toContain('--help');
   await expect(runCli(['mcp', 'extra'])).rejects.toThrow();

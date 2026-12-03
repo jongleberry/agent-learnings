@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { promisify } from 'node:util';
 import { serve } from '@hono/node-server';
 import { Pool } from 'pg';
 import { z } from 'zod';
-import { createApi } from './api.js';
-import { openAIEmbeddings } from './embeddings.js';
-import { Store } from './store.js';
+import { createApi } from './api.mjs';
+import { openAIEmbeddings } from './embeddings.mjs';
+import { Store } from './store.mjs';
 
 const envSchema = z.object({
   DATABASE_URL: z.url(),
@@ -59,14 +58,13 @@ async function main() {
   const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, () => {
     process.stdout.write('Agent Learnings listening\n');
   });
-  const close = promisify(server.close.bind(server));
   function removeSignalListeners() {
     process.off('SIGINT', shutdown);
     process.off('SIGTERM', shutdown);
   }
   async function closeResources() {
     try {
-      await close();
+      await server[Symbol.asyncDispose]();
     } finally {
       await pool.end();
     }

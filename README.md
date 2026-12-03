@@ -2,15 +2,14 @@
 
 Share repository lessons between coding agents. Search before planning or reviewing, and save verified gotchas with the files they apply to and the evidence behind them.
 
-Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 22.18 or newer and PostgreSQL 18 or newer with pgvector.
+Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with pgvector.
 
 ## Run locally
 
-Start PostgreSQL, compile the service, and provision a machine token.
+With pnpm installed, start PostgreSQL, compile the service, and provision a machine token.
 
 ```sh
 docker compose up -d --wait db
-corepack enable
 pnpm install --frozen-lockfile
 pnpm build
 export DATABASE_URL=postgresql://agent_learnings:agent_learnings@127.0.0.1:55432/agent_learnings
@@ -21,13 +20,13 @@ pnpm start
 
 Save the value printed by the token command as `AGENT_LEARNINGS_TOKEN` in your shell or MCP client's environment. Each machine can use its own token. Running the command again with the same machine name replaces the previous token. The service defaults to `127.0.0.1:8787`. Set `AGENT_LEARNINGS_URL` when clients use another address.
 
-To run the app in Docker as well, use `docker compose run --rm app node dist/server.js migrate` and `docker compose run --rm app node dist/server.js token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run migrations before starting a fresh deployment.
+To run the app in Docker as well, use `docker compose run --rm app node dist/server/server.mjs migrate` and `docker compose run --rm app node dist/server/server.mjs token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run the migration before starting any new version, including an upgrade of an existing database: `pnpm start migrate` from a checkout, or `docker compose build app && docker compose run --rm app node dist/server/server.mjs migrate` before `docker compose up -d app`. Migrations are safe to rerun.
 
 Set `OPENAI_API_KEY` on the server to enable semantic search. The server sends the learning title and Markdown for indexing, and the query text for semantic search, to OpenAI. File and keyword search work without a key. If indexing a revision fails, run `pnpm start reindex` with the key set to index up to 50 pending revisions per invocation.
 
 ## Use the CLI and MCP
 
-Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/cli.js` or install the package locally with `npm install --global .` after building.
+Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/client/cli.mjs` or install the package locally with `npm install --global .` after building. Rerun `npm install --global .` after each rebuild that moves an entry point, so npm refreshes the `agent-learnings` link.
 
 ```sh
 agent-learnings search '{"repository":"Vouchington/Vouchington","mode":"path","paths":["src/payments/charge.ts"]}'
@@ -51,7 +50,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
-pnpm 11's default release-age policy makes `pnpm install --frozen-lockfile` refuse lockfile entries published less than 24 hours ago. When resolving new versions, it falls back to a younger release only if no version in the range is a day old. To ship an urgent security fix sooner in source and container installs, add the fixed `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. For a direct dependency, set that exact version in `package.json`. For a transitive one, refresh the lockfile within the parent's range, or upgrade the parent to a release that allows the fix; do not use overrides. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. A global npm install of the CLI resolves dependencies on its own, so it gets the fix only from a published release whose dependency ranges require it. Remove the exception once the release is a day old.
+pnpm's default release-age policy makes `pnpm install --frozen-lockfile` refuse lockfile entries published less than 24 hours ago. When resolving new versions, it falls back to a younger release only if no version in the range is a day old. To ship an urgent security fix sooner in source and container installs, add the fixed `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. For a direct dependency, set that exact version in `package.json`. For a transitive one, refresh the lockfile within the parent's range, or upgrade the parent to a release that allows the fix; do not use overrides. Confirm that `pnpm-lock.yaml` resolves that version and that a fresh `pnpm install --frozen-lockfile` passes. A global npm install of the CLI resolves dependencies on its own, so it gets the fix only from a published release whose dependency ranges require it. Remove the exception once the release is a day old.
 
 ## License
 

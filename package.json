@@ -5,21 +5,23 @@
   "license": "MIT",
   "repository": "github:jongleberry/agent-learnings",
   "bin": {
-    "agent-learnings": "dist/cli.js"
+    "agent-learnings": "dist/client/cli.mjs"
   },
   "files": [
-    "dist",
+    "dist/client",
+    "dist/server",
+    "dist/shared",
     "plugins"
   ],
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/server.js",
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node --input-type=module -e \"import { cpSync } from 'node:fs'; cpSync('server/sql', 'dist/server/sql', { recursive: true })\"",
+    "start": "node dist/server/server.mjs",
     "test": "vitest run --coverage",
     "format": "oxfmt --check",
     "typecheck": "tsc --noEmit",
     "lint:code": "oxlint --type-aware --deny-warnings",
-    "lint:graph": "depcruise --config .dependency-cruiser.cjs src",
+    "lint:graph": "pnpm run build && depcruise --config .dependency-cruiser.cjs dist/client dist/server dist/shared",
     "lint:unused": "knip --treat-config-hints-as-errors && knip --production --treat-config-hints-as-errors",
     "lint": "pnpm run format && pnpm run lint:code && pnpm run typecheck && pnpm run lint:graph && pnpm run lint:unused && pnpm dedupe --check",
     "lint:package": "publint"
@@ -32,7 +34,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.11",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "5.1.2",
     "dependency-cruiser": "18.9.0",
@@ -41,11 +43,11 @@
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "publint": "0.3.25",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": ">=26"
   },
-  "packageManager": "pnpm@11.29.0"
+  "packageManager": "pnpm@12.25.1"
 }

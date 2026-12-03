@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import type { LearningInput, Source } from '../src/contracts.js';
-import { Store } from '../src/store.js';
+import type { LearningInput, Source } from '../../shared/contracts.mjs';
+import { Store } from '../../server/store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18 test database');

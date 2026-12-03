@@ -1,0 +1,147 @@
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
+import type { Learning, LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
+import { sql } from './store-queries.mjs';
+import { transaction } from './store-transaction.mjs';
+
+type HistoryRow = { snapshots: Omit<Learning, 'links'>[]; links: Learning['links'] };
+
+function hashToken(token: string): Buffer {
+  return createHash('sha256').update(token).digest();
+}
+
+function boundedLimit(limit: number): number {
+  return Math.max(0, Math.min(100, Math.trunc(limit)));
+}
+
+export class Store {
+  private readonly pool: Pool;
+
+  constructor(pool: Pool) {
+    this.pool = pool;
+  }
+
+  async migrate(): Promise<void> {
+    // One simple-query message runs the migration in a single implicit transaction.
+    await this.pool.query(sql.migrate);
+  }
+
+  async provision(name: string, token: string): Promise<void> {
+    if (token.length === 0) throw new TypeError('A bearer token must be nonempty');
+
+    await this.pool.query(sql.provision, [name, hashToken(token)]);
+  }
+
+  async authenticate(token: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ name: string }>(sql.authenticate, [hashToken(token)]);
+    return rows[0]?.name ?? null;
+  }
+
+  async create(input: LearningInput, machine: string): Promise<Learning> {
+    const { rows } = await this.pool.query<Learning>(sql.create, [
+      input.repository,
+      input.paths,
+      input.title,
+      input.markdown,
+      input.source,
+      machine,
+    ]);
+    // An unconditional INSERT of one row returns that row.
+    return rows[0]!;
+  }
+
+  async get(id: string): Promise<Learning | null> {
+    const { rows } = await this.pool.query<Learning>(sql.get, [id]);
+    return rows[0] ?? null;
+  }
+
+  async history(id: string): Promise<Learning[]> {
+    const { rows } = await this.pool.query<HistoryRow>(sql.history, [id]);
+    return rows.flatMap(({ snapshots, links }) =>
+      snapshots.map((snapshot) => ({ ...snapshot, links })),
+    );
+  }
+
+  async update(
+    id: string,
+    version: number,
+    input: LearningInput,
+    note: string,
+    machine: string,
+  ): Promise<Learning | null> {
+    const { rows } = await this.pool.query<Learning>(sql.update, [
+      id,
+      version,
+      input.repository,
+      input.paths,
+      input.title,
+      input.markdown,
+      input.source,
+      note,
+      machine,
+    ]);
+    return rows[0] ?? null;
+  }
+
+  async archive(
+    id: string,
+    version: number,
+    note: string,
+    source: Source,
+    machine: string,
+    relatedId?: string,
+  ): Promise<Learning | null> {
+    return transaction(this.pool, async (client) => {
+      const { rowCount } = await client.query(sql.archive, [
+        id,
+        version,
+        note,
+        source,
+        machine,
+        relatedId ?? null,
+      ]);
+      if (rowCount === 0) return null;
+
+      if (relatedId !== undefined) {
+        await client.query(sql.link, [id, relatedId, note, source, machine]);
+      }
+
+      const { rows } = await client.query<Learning>(sql.get, [id]);
+      // The successful UPDATE holds the row until the transaction ends.
+      return rows[0]!;
+    });
+  }
+
+  async link(
+    id: string,
+    targetId: string,
+    reason: string,
+    source: Source,
+    machine: string,
+  ): Promise<boolean> {
+    const { rowCount } = await this.pool.query(sql.link, [id, targetId, reason, source, machine]);
+    return rowCount === 1;
+  }
+
+  async search(input: SearchInput, embedding?: number[]): Promise<Learning[]> {
+    const { rows } = await this.pool.query<Learning>(sql.search, [
+      input.repository,
+      input.paths ?? [],
+      input.query ?? '',
+      input.mode,
+      boundedLimit(input.limit),
+      input.excludeId ?? null,
+      JSON.stringify(embedding) ?? null,
+    ]);
+    return rows;
+  }
+
+  async putEmbedding(id: string, version: number, embedding: number[]): Promise<void> {
+    await this.pool.query(sql.putEmbedding, [id, version, JSON.stringify(embedding)]);
+  }
+
+  async pendingEmbeddings(limit: number): Promise<Learning[]> {
+    const { rows } = await this.pool.query<Learning>(sql.pendingEmbeddings, [boundedLimit(limit)]);
+    return rows;
+  }
+}
