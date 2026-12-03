@@ -12,14 +12,16 @@ const forbidden: Record<string, string[]> = {
 const root = resolve(import.meta.dirname, '..');
 const specifier = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)(['"])([^'"]+)\1/gm;
 
+function layerOf(path: string): string {
+  return relative(root, path).split('/')[0] ?? '';
+}
+
 function violations(file: string, source: string): string[] {
-  const layer = relative(root, file).split('/')[0];
+  const blocked = forbidden[layerOf(file)] ?? [];
   return [...source.matchAll(specifier)]
-    .map((match) => match[2])
+    .map((match) => match[2] ?? '')
     .filter((target) => target.startsWith('.'))
-    .filter((target) =>
-      forbidden[layer].includes(relative(root, resolve(dirname(file), target)).split('/')[0]),
-    );
+    .filter((target) => blocked.includes(layerOf(resolve(dirname(file), target))));
 }
 
 function sources(directory: string): string[] {
