@@ -11,7 +11,7 @@ const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
 const version = /^pnpm@(\d+\.\d+\.\d+)$/.exec(packageManager)?.[1];
 if (!version) throw new Error(`packageManager must name an exact pnpm version: ${packageManager}`);
 
-const architectures = { x64: 'x64', arm64: 'arm64' };
+const architectures = { x64: 'x64', arm64: 'arm64', ppc64: 'ppc64' };
 const architecture = architectures[process.arch];
 if (process.platform !== 'linux' || !architecture) {
   throw new Error(`No glibc pnpm executable for ${process.platform}-${process.arch}`);

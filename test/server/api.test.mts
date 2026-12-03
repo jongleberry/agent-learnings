@@ -172,6 +172,18 @@ describe('REST contract', () => {
     expect((await request('POST', `${endpoint}/links`, link)).status).toBe(404);
   });
 
+  it('rejects revision versions beyond the PostgreSQL integer range before persisting', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    const version = 2_147_483_648;
+    const update = { ...input, version, note: 'Clarify the requirement' };
+    expect((await request('PATCH', endpoint, update)).status).toBe(400);
+    const archive = { version, note: 'Duplicate', source };
+    expect((await request('POST', `${endpoint}/archive`, archive)).status).toBe(400);
+    expect(store.update).not.toHaveBeenCalled();
+    expect(store.archive).not.toHaveBeenCalled();
+  });
+
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {
     const enabled = fixture(vi.fn().mockResolvedValue([1, 2]));
     const disabled = fixture();
