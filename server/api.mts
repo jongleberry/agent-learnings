@@ -184,7 +184,7 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
   });
   app.post('/v1/search', async (context) => {
     const input = await parseBody(context, searchSchema);
-    if (input.mode === 'path' || input.mode === 'text') {
+    if (input.mode === 'path' || input.mode === 'text' || input.mode === 'exact') {
       const results = await store.search(input);
       await recordUsage('search', results);
       return context.json({ results, mode: input.mode });

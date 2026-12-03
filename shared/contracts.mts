@@ -49,7 +49,7 @@ export const searchSchema = z
     repository: repo,
     paths: paths.optional(),
     query: z.string().trim().min(1).max(3000).optional(),
-    mode: z.enum(['path', 'text', 'semantic', 'hybrid']),
+    mode: z.enum(['path', 'text', 'exact', 'semantic', 'hybrid']),
     limit: z.int().min(1).max(50).default(10),
     excludeId: idSchema.optional(),
   })
@@ -59,6 +59,12 @@ export const searchSchema = z
         context.addIssue({ code: 'custom', path: ['paths'], message: 'Supply at least one path' });
     } else if (!input.query) {
       context.addIssue({ code: 'custom', path: ['query'], message: 'Supply a query' });
+    } else if (input.mode === 'exact' && input.query.length < 3) {
+      context.addIssue({
+        code: 'custom',
+        path: ['query'],
+        message: 'An exact query needs at least 3 characters',
+      });
     }
   });
 // Revisions are PostgreSQL integers.
