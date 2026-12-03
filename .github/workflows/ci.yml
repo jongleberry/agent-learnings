@@ -86,14 +86,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - name: Migrate with the packed npm artifact
+      - name: Serve a learning from the packed npm artifact
         env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PGPASSWORD: local_ci
+          DATABASE_URL: postgresql://agent:local_ci@127.0.0.1:5432/voucha_tmp_packed_artifact
         run: |
           pnpm build
           npm pack --pack-destination "$RUNNER_TEMP"
-          npm install --prefix "$RUNNER_TEMP/installed" "$RUNNER_TEMP"/agent-learnings-*.tgz
-          node "$RUNNER_TEMP/installed/node_modules/agent-learnings/dist/server/server.mjs" migrate
+          mkdir "$RUNNER_TEMP/installed"
+          tar -xzf "$RUNNER_TEMP"/agent-learnings-*.tgz -C "$RUNNER_TEMP/installed" --strip-components=1
+          # Resolve runtime dependencies from the scanned lockfile, not fresh npm ranges.
+          cp pnpm-lock.yaml pnpm-workspace.yaml "$RUNNER_TEMP/installed/"
+          (cd "$RUNNER_TEMP/installed" && pnpm install --prod --frozen-lockfile)
+          psql --host 127.0.0.1 --username agent --dbname postgres --command 'CREATE DATABASE voucha_tmp_packed_artifact'
+          server="$RUNNER_TEMP/installed/dist/server/server.mjs"
+          node "$server" migrate
+          token="$(node "$server" token ci-smoke)"
+          PORT=8799 node "$server" &
+          trap 'kill %1' EXIT
+          for _ in $(seq 50); do curl --silent --fail http://127.0.0.1:8799/health >/dev/null && break; sleep 0.2; done
+          auth="Authorization: Bearer $token"
+          id="$(printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
+            --data '{"repository":"ci/smoke","paths":["src/"],"title":"Packed artifact smoke","markdown":"Saved by CI.","source":{"harness":"ci","model":"none","sessionId":"smoke"}}' \
+            http://127.0.0.1:8799/v1/learnings | jq -er '.learning.id')"
+          printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- "http://127.0.0.1:8799/v1/learnings/$id" | jq -e '.title == "Packed artifact smoke"'
+          printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
+            --data '{"repository":"ci/smoke","mode":"path","paths":["src/a.ts"]}' \
+            http://127.0.0.1:8799/v1/search | jq -e --arg id "$id" '[.results[].id] == [$id]'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
