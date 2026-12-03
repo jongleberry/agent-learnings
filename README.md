@@ -39,25 +39,11 @@ Upload or install the matching plugin directory from [plugins](plugins/) in your
 
 The CLI returns JSON and accepts the same input objects as the HTTP and MCP tools. Run `agent-learnings --help` for the command list. Authenticated clients can read and mutate any repository stored in the service.
 
-## HTTP API
+## Reference
 
-All `/v1` requests use `Authorization: Bearer <token>`. Request bodies are JSON.
-
-| Method and path                  | Body or result                                                                                                                                  |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/learnings`             | Create with `repository`, `paths`, `title`, `markdown`, and `source`. Returns the learning and similar active results from the same repository. |
-| `GET /v1/learnings/:id`          | Current revision, including archived learnings, and links in either direction.                                                                  |
-| `GET /v1/learnings/:id/history`  | Revision snapshots in chronological order.                                                                                                      |
-| `PATCH /v1/learnings/:id`        | Create fields plus the expected `version` and a change `note`.                                                                                  |
-| `POST /v1/learnings/:id/archive` | Expected `version`, `note`, `source`, and optional `relatedId`. Archives the learning and records the link together.                            |
-| `POST /v1/learnings/:id/links`   | `targetId`, free-text `reason`, and `source`.                                                                                                   |
-| `POST /v1/search`                | `repository`, `mode` (`path`, `text`, `semantic`, or `hybrid`), and optional `paths`, `query`, and `limit`.                                     |
-
-Supply repo-relative Git paths. A trailing `/` matches descendants of that directory. An empty path list on a learning makes it repository-wide. Search returns each learning once and includes matching scopes. Archived learnings are still available by ID and through links.
-
-Always search before writing. Treat returned similar learnings as suggestions. If you find a duplicate, archive it with a note and link to the learning you kept. Use a new revision for corrections and links for distinct lessons that belong together.
-
-Every write records the machine associated with the token. Its `source` requires `harness`, `model`, and `sessionId`, with optional `branch`, `pr`, `commit`, and `evidence`. A PR or branch in the source describes where the learning came from.
+- [HTTP API](docs/api.md) for authentication, search modes, request bodies, and errors.
+- [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
+- [Agent skill](plugins/codex/skills/agent-learnings/SKILL.md) for planning, review, and learning maintenance.
 
 ## Development
 

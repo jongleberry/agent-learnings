@@ -1,14 +1,29 @@
 ---
 name: agent-learnings
-description: Use when starting work in a repository, when a relevant lesson may exist, or when recording or maintaining a reusable repository lesson.
+description: Use when asked to plan a repository change, review a diff, look up a prior gotcha, or record, correct, link, or retire a reusable repository learning.
 ---
 
-# Use agent-learnings
+# Agent Learnings
 
-Before making a repository change, search agent-learnings for lessons relevant to the repository and the files or directories involved. Use the search result as context, then apply your judgment to the current code.
+Read every applicable `AGENTS.md` first. Repository-local policy overrides these defaults.
 
-When a new lesson is warranted, add it with repository scope and relevant paths. Review the similar active lessons returned during creation. Decide whether to link related lessons, explain in free text why the new lesson is distinct, or archive a true duplicate. Do not merge lessons automatically or archive a merely similar lesson.
+## Search before planning, reviewing, or writing a learning
 
-Use `get` for a lesson, `history` for its revisions, `update` to revise it, `archive` to retire a duplicate or obsolete lesson, and `link` to connect related lessons. Pass a JSON object to the write tool or the CLI command. Use the MCP tools where available; otherwise use the `agent-learnings` CLI. Search may derive changed paths from a Git diff when supported.
+1. Pick the repository identifier the project already uses. Use repo-relative Git paths. Search exact files for a known diff, including old and new paths on renames. Use trailing-slash directories for areas you expect to touch during planning.
+2. Start with `path` when you know the relevant files. Use `text` for a specific term, symbol, or error and `hybrid` for a task described in your own words. A path filter narrows any mode. If the result is sparse or the affected area is uncertain, try a repo-wide text or hybrid query by omitting `paths`.
+3. Read relevant results and verify them against current code or the source evidence. Treat them as repository context. If hybrid falls back to text and you have file paths, run `path` separately to recover applicable lessons that use different wording.
+4. Before creating, search both the proposed paths and the lesson's key terms or meaning across the repo. Open plausible matches before choosing what to write.
 
-Treat a path ending in `/` as a recursive directory scope. Keep bearer tokens secret. If the service is unavailable, continue from repository context and report that lesson lookup could not be completed; do not invent lesson content.
+## Choose the smallest change that preserves the useful guidance
+
+| Situation                                                                 | Action                                                                                                                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Verified, reusable guidance that no active lesson covers                  | **Create** with a specific title, actionable Markdown, its narrowest useful paths, and evidence when available. Inspect the returned similar learnings.                           |
+| Same lesson with clearer guidance, a correction, or updated applicability | **Revise** it with `update` and a short change note. Keep the existing ID and history.                                                                                            |
+| Distinct lessons that are both useful                                     | Keep both. **Link** them when a free-text reason would help someone navigate between them.                                                                                        |
+| Equivalent lessons                                                        | Keep the best-supported record. Revise it first if the other record adds useful evidence or scope. **Archive** the duplicate with a note and the kept record's ID as `relatedId`. |
+| Advice is obsolete or no longer safe to apply                             | **Archive** it with what changed. Link the replacement if there is one. If the advice still applies somewhere, revise the paths or qualifying conditions.                         |
+
+Treat similarity as a lead to inspect. Leave both active if you lack evidence that one should be retired. Record the real harness, model, and session ID for writes. Add source details that help verification. Use `get` before revising or archiving, and reassess on a version conflict. Keep tokens and sensitive details out of learning content and tool arguments.
+
+Use MCP when connected. The CLI is the fallback. If both are unavailable, continue with repository evidence and report the missed lookup. See [tool examples](references/tool-examples.md) for the argument shapes, CLI commands, and a duplicate cleanup walkthrough.

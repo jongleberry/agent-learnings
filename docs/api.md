@@ -1,0 +1,74 @@
+# HTTP API reference
+
+Send JSON requests to the Agent Learnings service. Every `/v1` route requires an `Authorization: Bearer <token>` header. For JSON bodies also send `Content-Type: application/json`. The token identifies the machine recorded on writes. Any authenticated machine can read or edit any learning on the service.
+
+## Operations
+
+| Method and route                 | Request                                                           | Success                                                              |
+| -------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `GET /health`                    | No token or body                                                  | `200`, `{"status":"ok"}`. Checks that the HTTP service responds.     |
+| `POST /v1/search`                | Search object                                                     | `200`, `{results, mode}`                                             |
+| `POST /v1/learnings`             | Learning input                                                    | `201`, `{learning, similar, similarity}`                             |
+| `GET /v1/learnings/:id`          | Learning UUID                                                     | `200`, current learning, including archived records                  |
+| `GET /v1/learnings/:id/history`  | Learning UUID                                                     | `200`, array of revision snapshots, oldest first, with current links |
+| `PATCH /v1/learnings/:id`        | Complete learning input plus expected `version` and change `note` | `200`, revised learning with `semanticIndexed`                       |
+| `POST /v1/learnings/:id/archive` | Expected `version`, `note`, `source`, optional `relatedId`        | `200`, archived learning                                             |
+| `POST /v1/learnings/:id/links`   | `targetId`, free-text `reason`, `source`                          | `201`, `{"linked":true}`                                             |
+
+## Search
+
+Send a `repository` and a `mode`. Use the same repository identifier everywhere. Both `owner/repo` and `host/owner/repo` are accepted and lowercased. They address distinct sets of learnings.
+
+| Mode       | Input                        | Behavior                                                                                                                                                                                        |
+| ---------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`     | Nonempty `paths`             | Find all applicable active learnings within the result limit.                                                                                                                                   |
+| `text`     | `query` and optional `paths` | Search terms in the title and Markdown.                                                                                                                                                         |
+| `semantic` | `query` and optional `paths` | Rank by similarity among indexed active learnings. Returns `503` when the query cannot be embedded.                                                                                             |
+| `hybrid`   | `query` and optional `paths` | Combine path, keyword, and vector signals. If the query cannot be embedded, the response reports the fallback `mode: "text"`. Use a separate path search when you need every applicable lesson. |
+
+An exact repo-relative Git path matches a file. A path ending in `/` matches descendants in either the saved scope or the search filter. A nonempty search path list constrains every mode to matching paths and repository-wide learnings. Each learning appears at most once. `matchedPaths` lists the **saved** scopes that matched, so it is empty for repository-wide learnings and for queries without a path filter. Optional `limit` caps results. Optional `excludeId` removes one learning from the result. See the [request schemas](../src/contracts.ts) for validation limits.
+
+```sh
+curl --fail-with-body --request POST "${AGENT_LEARNINGS_URL:-http://127.0.0.1:8787}/v1/search" \
+  --header "Authorization: Bearer ${AGENT_LEARNINGS_TOKEN}" \
+  --header 'Content-Type: application/json' \
+  --data '{"repository":"example/payments","mode":"path","paths":["src/payments/retry.ts"]}'
+```
+
+## Learning input and lifecycle
+
+A learning input supplies `repository`, `paths`, `title`, `markdown`, and `source`. Use `paths: []` for guidance that applies to the whole repository. A source requires `harness`, `model`, and `sessionId`. Add `branch`, `pr`, `commit`, or `evidence` when it helps another agent verify the claim. Source fields describe where it came from. They have no effect on search eligibility.
+
+```json
+{
+  "repository": "example/payments",
+  "paths": ["src/payments/"],
+  "title": "Reuse the idempotency key on payment retries",
+  "markdown": "Retries must reuse the original key so the provider can recognize the same operation.",
+  "source": {
+    "harness": "codex",
+    "model": "sol",
+    "sessionId": "review-42",
+    "pr": 42,
+    "evidence": "https://github.com/example/payments/pull/42"
+  }
+}
+```
+
+- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If a request times out after sending, search for the learning before retrying.
+- **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. If `semanticIndexed` is false, the revision is still saved and eligible for path and keyword search.
+- **Archive.** Supply the current version and a reason in `note`. Set `relatedId` to the learning you kept when retiring a duplicate or replacing obsolete guidance. The archive and its optional link are saved together. Archived records leave normal search immediately and remain readable by ID.
+- **Link.** Link two distinct IDs with a reason explaining how they relate. The relationship is visible from either record, with directional `fromId` and `toId`. A second link in the same direction returns `404`, as does a missing endpoint. Fetch the records before retrying a link when its outcome is unclear.
+
+## Errors and recovery
+
+| Status       | What to do                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`        | Check the UUIDs, JSON, and field names. Validation failures can include `issues` with field paths and messages.                                                   |
+| `401`        | Verify that the bearer token is present and current.                                                                                                              |
+| `404`        | Check the route or ID. For links, also check whether the pair is already linked in that direction.                                                                |
+| `409`        | Read the current learning and any related ID before retrying an update or archive. A stale version, archived record, or missing record can produce this response. |
+| `413`, `415` | Reduce the request body or use `application/json`.                                                                                                                |
+| `500`, `503` | Check the service. For semantic search, retry in `text` or `path` mode. For a write with an uncertain outcome, read or search first.                              |
+
+See the [MCP reference](mcp.md) for equivalent tool calls.
