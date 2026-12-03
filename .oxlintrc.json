@@ -1,13 +1,82 @@
 {
   "plugins": ["typescript", "import", "node", "promise", "unicorn"],
-  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
   "rules": {
-    "max-lines": ["error", { "max": 200, "skipBlankLines": true, "skipComments": true }],
+    "max-lines": [
+      "error",
+      {
+        "max": 200,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error"
   },
   "overrides": [
-    { "files": ["test/**/*.mts"], "rules": { "max-lines": ["error", { "max": 500 }] } }
+    {
+      "files": ["test/**/*.mts"],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 500
+          }
+        ]
+      }
+    },
+    {
+      "files": ["shared/**/*.mts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../client/*", "../server/*", "../../client/*", "../../server/*"],
+                "message": "shared/ must not depend on client/ or server/, including types."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["server/**/*.mts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../client/*", "../../client/*"],
+                "message": "server/ must not depend on client/, including types."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["client/**/*.mts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../server/*", "../../server/*"],
+                "message": "client/ must not depend on server/, including types."
+              }
+            ]
+          }
+        ]
+      }
+    }
   ],
   "ignorePatterns": ["dist/**", "coverage/**"]
 }

@@ -113,6 +113,13 @@ jobs:
           printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
             --data '{"repository":"ci/smoke","mode":"path","paths":["src/a.ts"]}' \
             http://127.0.0.1:8799/v1/search | jq -e --arg id "$id" '[.results[].id] == [$id]'
+          cli="$RUNNER_TEMP/installed/dist/client/cli.mjs"
+          export AGENT_LEARNINGS_URL=http://127.0.0.1:8799 AGENT_LEARNINGS_TOKEN="$token"
+          node "$cli" --help | grep -q 'Usage: agent-learnings'
+          node "$cli" get "$id" | jq -e --arg id "$id" '.id == $id'
+          # The MCP server is loaded lazily, so complete an initialize handshake through the packed CLI.
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' |
+            timeout 20 node "$cli" mcp | head -n 1 | jq -e '.id == 1 and (.result.serverInfo.name | length > 0)'
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:

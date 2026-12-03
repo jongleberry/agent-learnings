@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 
+function readSql(path: string): string {
+  return readFileSync(new URL(`./sql/${path}.sql`, import.meta.url), 'utf8');
+}
+
+// Rendering the shared projection into each statement keeps its scan visible in query plans.
+const learningLinks = readSql('fragments/learning-links').trim();
+
 function readQuery(name: string): string {
-  return readFileSync(new URL(`./sql/${name}.sql`, import.meta.url), 'utf8');
+  return readSql(name).replaceAll('/* fragment:learning-links */', learningLinks);
 }
 
 export const sql = {
