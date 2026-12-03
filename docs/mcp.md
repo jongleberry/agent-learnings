@@ -2,7 +2,7 @@
 
 Agent Learnings runs as a local stdio server. It forwards calls to the [HTTP API](api.md) using the machine token from its environment. Install the Claude Code or Codex plugin, or register `agent-learnings mcp` as a stdio command in your client. Make sure `agent-learnings` is on the client's PATH. From a built checkout you can instead run `node /absolute/path/to/dist/cli.js mcp`.
 
-Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARNINGS_URL` if the service is away from the default local address. Use the client's secret configuration for the token.
+Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARNINGS_URL` if the service is away from the default local address. Use an `https://` URL for any remote service, because the token travels with every request; plain `http://` is only for the loopback default. Use the client's secret configuration for the token.
 
 ## Tools
 
@@ -60,6 +60,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once; the retry may create a duplicate. Afterward, run a `text` search for the title and compare each match's paths and guidance with the record you added. Archive the newer record, with the older one as `relatedId`, only when both give the same guidance for the same paths. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: run a `path` search on its scopes, or a `text` search with a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths.
 
 For when to search, create, revise, link, or archive, see the [plugin skill](../plugins/codex/skills/agent-learnings/SKILL.md).

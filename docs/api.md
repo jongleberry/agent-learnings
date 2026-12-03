@@ -28,6 +28,8 @@ Send a `repository` and a `mode`. Use the same repository identifier everywhere.
 
 An exact repo-relative Git path matches a file. A path ending in `/` matches descendants in either the saved scope or the search filter. A nonempty search path list constrains every mode to matching paths and repository-wide learnings. Each learning appears at most once. `matchedPaths` lists the **saved** scopes that matched, so it is empty for repository-wide learnings and for queries without a path filter. Optional `limit` caps results. Optional `excludeId` removes one learning from the result. See the [request schemas](../src/contracts.ts) for validation limits.
 
+Use an `https://` URL for a remote service; the loopback default is the only place plain HTTP is safe for the bearer token.
+
 ```sh
 printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
   curl --fail-with-body --request POST "${AGENT_LEARNINGS_URL:-http://127.0.0.1:8787}/v1/search" \
@@ -56,7 +58,7 @@ A learning input supplies `repository`, `paths`, `title`, `markdown`, and `sourc
 }
 ```
 
-- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If the response is lost, retry once; the retry may create a duplicate. Afterward, run a `text` search for the title and compare each match's paths and guidance with the record you added. Archive the newer record, with the older one as `relatedId`, only when both give the same guidance for the same paths. A missing match does not prove the first request failed: it may have committed late, or its title may have no searchable words, so check again before your session ends.
+- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If the response is lost, look for the saved learning before retrying: run a `path` search on its scopes, or a `text` search with a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths.
 - **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. If `semanticIndexed` is false, the revision is still saved and eligible for path and keyword search.
 - **Archive.** Supply the current version and a reason in `note`. Set `relatedId` to the learning you kept when retiring a duplicate or replacing obsolete guidance. The archive and its optional link are saved together. Archived records leave normal search immediately and remain readable by ID.
 - **Link.** Link two distinct IDs with a reason explaining how they relate. The relationship is visible from either record, with directional `fromId` and `toId`. A second link in the same direction returns `404`, as does a missing endpoint. Fetch the records before retrying a link when its outcome is unclear.
