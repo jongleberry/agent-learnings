@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       # TypeScript 7.0 lacks the compiler API dependency-cruiser needs. Revisit with 7.1.
       - dependency-name: typescript
@@ -15,3 +17,5 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
