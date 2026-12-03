@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: mcp__plugin_agent-learnings_agent-learnings__search
-input_match: 'src/payments'
+input_match: '^(?=[\s\S]*"mode"\s*:\s*"path")(?=[\s\S]*"repository"\s*:\s*"example/payments")(?=[\s\S]*"paths"\s*:\s*\[[^\]]*"src/payments/")'
 ---

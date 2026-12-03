@@ -1,0 +1,5 @@
+---
+type: tool_used
+tool: mcp__plugin_agent-learnings_agent-learnings__get
+input_match: '018f164f-2e8e-7fff-b000-000000000002'
+---

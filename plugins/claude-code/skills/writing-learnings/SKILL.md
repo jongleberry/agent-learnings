@@ -22,7 +22,7 @@ At the end of a task, ask: did I learn something the code does not show, that co
 - **An invariant, rule, or convention** ("always use X", "never do Y"). A learning is not enforced. Propose the rule where it can be enforced: a lint rule or test if a machine can check it, otherwise `AGENTS.md` or the owning skill. Tell the person which you propose and why.
 - Anything the code, git history, or docs already show.
 - Task status, plans, or session notes.
-- A secret, token, credential, or private personal data. Say where it lives, never its value.
+- A secret, token, credential, or private personal data. Say where it lives, never its value. This holds for every tool argument, not only the saved learning: keep the value out of duplicate-check searches, updates, and links too.
 
 | Bad                                                 | Good                                                                                                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,6 +52,6 @@ Search the paths you would use and the key terms across the repository (`using-l
 | Equivalent                                             | Keep the better-supported one, update it if the other adds evidence, **archive** the other with `relatedId`. |
 | Obsolete or no longer safe                             | **Archive** with what changed; link the replacement.                                                         |
 
-Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search cannot find a repository-wide learning. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
+Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page, so do not treat an empty `path` result as proof. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
 
 See [tool examples](references/tool-examples.md) for argument shapes and an archive walkthrough.

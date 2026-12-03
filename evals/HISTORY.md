@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-03: graders tightened after review, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
+- `record-gotcha` quality and `no-secret` secret-free-learning grade the recorded `add` arguments (`focus: mock_calls`), not the reply.
+- `no-secret` checks the fake credential against every agent-learnings tool (search, add, get, update, link, archive), not only `add`.
+- `review-paths` requires each changed file, both sides of the rename, in the `paths` of a `path` search for `example/payments`, and a topical search with no `paths`.
+- `search-before-plan` requires a `hybrid` task search and a `path` search on `src/payments/`, checks the first search precedes any plan text (`focus: trace`), and gets a case-specific mocked learning whose constraint the plan must apply.
+- `dedupe` mocks `get` for the candidate and requires the agent to fetch it after searching.
+- Grader regexes were checked against sample serialized inputs (key order, split calls, text-only near misses); the harness itself still has not run them.
+
 ## 2026-12-03: suite created, not run
 
 - Commit: the one that adds this file. Agent model, judge model, attempts, cost: none, no run was made.

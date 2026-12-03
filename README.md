@@ -42,7 +42,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 - [HTTP API](docs/api.md) for authentication, search modes, request bodies, and errors.
 - [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
-- [Agent skill](plugins/codex/skills/agent-learnings/SKILL.md) for planning, review, and learning maintenance.
+- Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, and [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings.
 
 ## Development
 

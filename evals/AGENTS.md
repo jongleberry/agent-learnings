@@ -1,6 +1,6 @@
 # Eval rules
 
-Run the suite with `claude plugin eval plugins/claude-code --trust-plugin`, one case with `--case <name>`, one group with `--case 'trigger-*'` or `'behavior-*'`. Pilot a new case with `--runs 1`. Measure with `--runs 3` or more per arm, in the same session as the control. Pin `--model` and `--judge-model` and record them.
+Run the suite with `claude plugin eval plugins/claude-code --trust-plugin --no-publish` (without `--no-publish` the report is published to claude.ai), one case with `--case <name>`, one group with `--case 'trigger-*'` or `'behavior-*'`. Pilot a new case with `--runs 1`. Measure with `--runs 3` or more per arm, in the same session as the control. Pin `--model` and `--judge-model` and record them.
 
 ## Cases
 
