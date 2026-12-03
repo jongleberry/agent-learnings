@@ -29,10 +29,11 @@ Send a `repository` and a `mode`. Use the same repository identifier everywhere.
 An exact repo-relative Git path matches a file. A path ending in `/` matches descendants in either the saved scope or the search filter. A nonempty search path list constrains every mode to matching paths and repository-wide learnings. Each learning appears at most once. `matchedPaths` lists the **saved** scopes that matched, so it is empty for repository-wide learnings and for queries without a path filter. Optional `limit` caps results. Optional `excludeId` removes one learning from the result. See the [request schemas](../src/contracts.ts) for validation limits.
 
 ```sh
-curl --fail-with-body --request POST "${AGENT_LEARNINGS_URL:-http://127.0.0.1:8787}/v1/search" \
-  --header "Authorization: Bearer ${AGENT_LEARNINGS_TOKEN}" \
-  --header 'Content-Type: application/json' \
-  --data '{"repository":"example/payments","mode":"path","paths":["src/payments/retry.ts"]}'
+printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
+  curl --fail-with-body --request POST "${AGENT_LEARNINGS_URL:-http://127.0.0.1:8787}/v1/search" \
+    --header @- \
+    --header 'Content-Type: application/json' \
+    --data '{"repository":"example/payments","mode":"path","paths":["src/payments/retry.ts"]}'
 ```
 
 ## Learning input and lifecycle
@@ -55,7 +56,7 @@ A learning input supplies `repository`, `paths`, `title`, `markdown`, and `sourc
 }
 ```
 
-- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If the response is lost, look for the learning by repo, title, and scope. Treat an empty search as inconclusive and confirm the write failed before retrying.
+- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `hybrid`, `keyword-only`, or `unavailable`. A `201` confirms the write even if suggestions are unavailable. If the response is lost, retry once. When the first request was saved, the retry's `similar` list includes it, so archive the newer record as a duplicate with the older one as `relatedId`. If `similarity` is `unavailable`, run a `text` search for the title instead.
 - **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. If `semanticIndexed` is false, the revision is still saved and eligible for path and keyword search.
 - **Archive.** Supply the current version and a reason in `note`. Set `relatedId` to the learning you kept when retiring a duplicate or replacing obsolete guidance. The archive and its optional link are saved together. Archived records leave normal search immediately and remain readable by ID.
 - **Link.** Link two distinct IDs with a reason explaining how they relate. The relationship is visible from either record, with directional `fromId` and `toId`. A second link in the same direction returns `404`, as does a missing endpoint. Fetch the records before retrying a link when its outcome is unclear.

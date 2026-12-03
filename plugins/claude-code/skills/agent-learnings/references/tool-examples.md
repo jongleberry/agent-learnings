@@ -4,14 +4,15 @@ The arguments below are for MCP. The tool names may be prefixed by the client. S
 
 ## Look up lessons
 
-For a review, pass the diff's file list to `search`. For more than 500 paths, split the list into batches of at most 500. Pass each batch explicitly, omit `--changed` on CLI calls, and deduplicate returned learnings by ID.
+For a review, pass the diff's file list to `search` with `limit: 50`, the maximum. Each request accepts at most 500 paths and a 128 KiB body, so split a long file list into batches that fit both, and split a batch again if it returns HTTP 413. Pass each batch explicitly and omit `--changed` on CLI calls. A batch that returns 50 results may be truncated, because search has no pagination: split it into smaller path lists and search again. If a single-path search still returns 50, report that coverage is incomplete. Deduplicate the complete results by ID.
 
 ```json
 {
   "input": {
     "repository": "example/payments",
     "mode": "path",
-    "paths": ["src/payments/retry.ts", "test/payments/retry.test.ts"]
+    "paths": ["src/payments/retry.ts", "test/payments/retry.test.ts"],
+    "limit": 50
   }
 }
 ```
@@ -47,4 +48,4 @@ If `add` returns a potential duplicate, read both records and compare their clai
 }
 ```
 
-If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` to check a known ID. For an `add` with no returned ID, search for the title and scope. A search miss is inconclusive. Confirm the failed write before retrying.
+If the other record instead explains how a separate timeout setting interacts with retries, keep both and use `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` if you need to see how a disputed lesson changed. If a write times out, use `get` to check a known ID. If an `add` returns no ID, retry it once. When the first request was saved, the retry's `similar` list includes it: archive the newer record as a duplicate with the older one as `relatedId`. If `similarity` is `unavailable`, run a `text` search for the title instead.

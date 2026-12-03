@@ -1,13 +1,15 @@
 ---
 name: agent-learnings
-description: Use when asked to plan a repository change, review a diff, look up a prior gotcha, or record, correct, link, or retire a reusable repository learning.
+description: Use when starting work in a repository, such as fixing a bug, building a feature, or planning a change, when reviewing a diff, or when asked to look up a prior gotcha, or record, correct, link, or retire a reusable repository learning.
 ---
 
 # Agent Learnings
 
 Read every applicable `AGENTS.md` first. Repository-local policy overrides these defaults.
 
-## Search before planning, reviewing, or writing a learning
+## Search before changing, planning, reviewing, or writing a learning
+
+Before you make a change, plan one, or review a diff, search for learnings on the files and directories involved.
 
 1. Pick the repository identifier the project already uses. Use repo-relative Git paths. Search exact files for a known diff, including old and new paths on renames. Use trailing-slash directories for areas you expect to touch during planning.
 2. Start with `path` when you know the relevant files. Use `text` for a specific term, symbol, or error and `hybrid` for a task described in your own words. A path filter narrows any mode. If the result is sparse or the affected area is uncertain, try a repo-wide text or hybrid query by omitting `paths`.

@@ -57,6 +57,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, search for its repository, title, and scope. Results are limited, so an empty search is inconclusive. Confirm the original request did not create a learning before retrying, or leave the outcome recorded as uncertain.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, retry once. When the first request was saved, the retry's `similar` list includes it, so archive the newer record as a duplicate with the older one as `relatedId`. If `similarity` is `unavailable`, run a `text` search for the title instead.
 
 For when to search, create, revise, link, or archive, see the [plugin skill](../plugins/codex/skills/agent-learnings/SKILL.md).
