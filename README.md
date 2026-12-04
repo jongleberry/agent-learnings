@@ -6,7 +6,7 @@ Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a s
 
 ## Run locally
 
-Source installs exclude ARMv7 Linux and 32-bit x86 Windows because neither Node.js 26 nor pnpm 12 publishes official binaries for those platforms. See the [Node.js binary targets](https://github.com/nodejs/node/blob/v26.0.0/BUILDING.md#official-binary-platforms-and-toolchains) and [pnpm supported platforms](https://pnpm.io/installation#supported-platforms).
+Agent Learnings runs on 64-bit Linux and macOS. Windows is not supported. ARMv7 Linux is excluded because neither Node.js 26 nor pnpm 12 publishes official binaries for it. See the [Node.js binary targets](https://github.com/nodejs/node/blob/v26.0.0/BUILDING.md#official-binary-platforms-and-toolchains) and [pnpm supported platforms](https://pnpm.io/installation#supported-platforms).
 
 Install pnpm and check that `pnpm --version` matches the pin in `package.json` before starting.
 
@@ -56,7 +56,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 - [HTTP API](docs/api.md) for authentication, search modes, request bodies, and errors.
 - [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
-- [Agent skill](plugins/codex/skills/agent-learnings/SKILL.md) for planning, review, and learning maintenance.
+- Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, and [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings.
 
 ## Development
 
