@@ -1,35 +1,68 @@
-import { z } from 'zod';
+/** A failed provider request. `status` is absent for a request that never got a response. */
+export class ProviderError extends Error {
+  readonly status: number | undefined;
+  readonly requestId: string | undefined;
 
-const response = z.object({
-  data: z.tuple([z.object({ embedding: z.array(z.number()).length(1536) })]),
-});
+  constructor(message: string, status?: number, requestId?: string) {
+    super(message);
+    this.name = 'ProviderError';
+    this.status = status;
+    this.requestId = requestId;
+  }
 
-export type Embed = (text: string) => Promise<number[]>;
+  /** A request the provider rejected as invalid cannot succeed on a retry. */
+  get retryable(): boolean {
+    const status = this.status;
+    return (
+      status === undefined || status >= 500 || status === 408 || status === 409 || status === 429
+    );
+  }
 
-export function openAIEmbeddings(apiKey: string): Embed {
-  return async (input) => {
-    const result = await fetch('https://api.openai.com/v1/embeddings', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'text-embedding-3-small', input }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!result.ok) {
-      await result.body?.cancel();
-      throw new Error(`Embedding request failed (${result.status})`);
-    }
-    return response.parse(await result.json()).data[0].embedding;
-  };
+  /** The provider rejected the input itself (for example a text over the token limit). */
+  get rejectedInput(): boolean {
+    return this.status === 400;
+  }
 }
 
+export interface EmbeddingProvider {
+  readonly model: string;
+  /** Embeds every input in one request; the vectors come back in input order. */
+  embed(inputs: string[], timeoutMs: number): Promise<number[][]>;
+}
+
+/** A query vector and the model that made it; only stored vectors of that model are compared. */
+export interface QueryEmbedding {
+  embedding: number[];
+  model: string;
+}
+
+/** The query embedder the API uses for semantic and hybrid search. */
+export type Embed = (text: string) => Promise<QueryEmbedding>;
+
+/** Log fields that identify a failure without carrying secrets, content, or the request body. */
+export function describeError(error: unknown): Record<string, unknown> {
+  if (error instanceof ProviderError) {
+    return { name: error.name, status: error.status, requestId: error.requestId };
+  }
+  return { name: error instanceof Error ? error.name : 'UnknownError' };
+}
+
+/** Embeds one query. A failure is logged and returns nothing so keyword and path retrieval still work. */
 export async function tryEmbed(
   embed: Embed | undefined,
   text: string,
-): Promise<number[] | undefined> {
+): Promise<QueryEmbedding | undefined> {
   try {
     return await embed?.(text);
-  } catch {
-    // Embeddings are optional for path and keyword retrieval.
+  } catch (error) {
+    console.error('Agent Learnings query embedding failed', describeError(error));
     return undefined;
   }
+}
+
+export function queryEmbedder(provider: EmbeddingProvider): Embed {
+  return async (text) => ({
+    embedding: (await provider.embed([text], 5000))[0]!,
+    model: provider.model,
+  });
 }

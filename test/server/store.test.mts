@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { LearningInput, Source } from '../../shared/contracts.mjs';
+import { EmbeddingStore } from '../../server/embedding-store.mjs';
+import { plainWords } from '../../server/search-words.mjs';
 import { Store } from '../../server/store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -9,6 +11,13 @@ if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18
 
 const pool = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
 const store = new Store(pool);
+const embeddingStore = new EmbeddingStore(pool);
+
+const queryEmbedding = (embedding: number[]) => ({ embedding, model: 'test-model' });
+
+function putEmbedding(id: string, version: number, embedding: number[]) {
+  return embeddingStore.putEmbeddings('test-model', [{ id, version, embedding }]);
+}
 
 beforeAll(async () => {
   await Promise.all([store.migrate(), store.migrate()]);
@@ -112,6 +121,7 @@ dbTest(
       note: null,
       machine,
       links: [],
+      usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     });
     await expect(store.get(created.id)).resolves.toEqual(created);
 
@@ -130,6 +140,7 @@ dbTest(
       note: 'Clarify',
       machine: editor,
       links: [],
+      usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     };
     await expect(store.update(created.id, 1, changed, 'Clarify', editor)).resolves.toEqual(
       expected,
@@ -378,8 +389,8 @@ dbTest(
       machine,
     );
     const vectorOnly = await store.create(input({ paths: ['src/queue.ts'] }), machine);
-    await store.putEmbedding(wrongPath.id, 1, vector(1));
-    await store.putEmbedding(vectorOnly.id, 1, vector(1));
+    await putEmbedding(wrongPath.id, 1, vector(1));
+    await putEmbedding(vectorOnly.id, 1, vector(1));
 
     const base = { repository, query: '"queue worker"', paths: ['src/queue.ts'], limit: 10 };
     expect((await store.search({ ...base, mode: 'text' })).map(({ id }) => id)).toEqual([
@@ -390,9 +401,11 @@ dbTest(
       exact.id,
     ]);
     expect(
-      (await store.search({ ...base, mode: 'semantic' }, vector(1))).map(({ id }) => id),
+      (await store.search({ ...base, mode: 'semantic' }, queryEmbedding(vector(1)))).map(
+        ({ id }) => id,
+      ),
     ).toEqual([vectorOnly.id]);
-    const hybrid = await store.search({ ...base, mode: 'hybrid' }, vector(1));
+    const hybrid = await store.search({ ...base, mode: 'hybrid' }, queryEmbedding(vector(1)));
     expect(hybrid.map(({ id }) => id).toSorted()).toEqual(
       [exact.id, repoWide.id, pathOnly.id, vectorOnly.id].toSorted(),
     );
@@ -414,7 +427,7 @@ dbTest(
     await expect(
       new Store(pool).search(
         { ...base, repository: `test/${randomUUID()}`, mode: 'hybrid' },
-        vector(1),
+        queryEmbedding(vector(1)),
       ),
     ).resolves.toEqual([]);
   },
@@ -427,47 +440,56 @@ dbTest(
     const far = await store.create(input(), machine);
     const pending = await store.create(input(), machine);
     const archived = await store.create(input(), machine);
-    await store.putEmbedding(near.id, 1, vector(1));
-    await store.putEmbedding(far.id, 1, vector(0, 1));
-    await store.putEmbedding(archived.id, 1, vector(1));
+    await putEmbedding(near.id, 1, vector(1));
+    await putEmbedding(far.id, 1, vector(0, 1));
+    await putEmbedding(archived.id, 1, vector(1));
     await store.archive(archived.id, 1, 'Archived first', archiveSource, machine);
-    await store.putEmbedding(archived.id, 2, vector(1));
-    await store.putEmbedding(randomUUID(), 1, vector(1));
+    await putEmbedding(archived.id, 2, vector(1));
+    await putEmbedding(randomUUID(), 1, vector(1));
 
     const semantic = { repository, mode: 'semantic', limit: 10 } as const;
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
       near.id,
       far.id,
     ]);
     expect(
-      (await store.search({ ...semantic, excludeId: near.id }, vector(1))).map(({ id }) => id),
+      (await store.search({ ...semantic, excludeId: near.id }, queryEmbedding(vector(1)))).map(
+        ({ id }) => id,
+      ),
     ).toEqual([far.id]);
-    await expect(store.search(semantic, vector(0))).resolves.toEqual([]);
+    await expect(store.search(semantic, queryEmbedding(vector(0)))).resolves.toEqual([]);
     await expect(store.search(semantic)).resolves.toEqual([]);
-    await expect(store.putEmbedding(pending.id, 1, [1, 2])).rejects.toMatchObject({
+    await expect(putEmbedding(pending.id, 1, [1, 2])).rejects.toMatchObject({
       code: '22000',
     });
-    await expect(store.putEmbedding(pending.id, 1, vector(0))).rejects.toMatchObject({
+    await expect(putEmbedding(pending.id, 1, vector(0))).rejects.toMatchObject({
       code: '23514',
     });
 
-    const updated = await store.update(near.id, 1, input({ title: 'Updated' }), 'Changed', machine);
-    await store.putEmbedding(near.id, 1, vector(1));
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([far.id]);
-    const work = (await store.pendingEmbeddings(100)).filter(
-      (row) => row.repository === repository,
-    );
-    expect(work).toEqual([updated, pending]);
-    await expect(store.pendingEmbeddings(0)).resolves.toEqual([]);
+    await store.update(near.id, 1, input({ title: 'Updated' }), 'Changed', machine);
+    await expect(putEmbedding(near.id, 1, vector(1))).resolves.toBe(0);
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
+      far.id,
+    ]);
 
-    await store.putEmbedding(near.id, 2, vector(1));
-    await store.putEmbedding(near.id, 1, vector(-1));
-    expect((await store.search(semantic, vector(1))).map(({ id }) => id)).toEqual([
+    await expect(putEmbedding(near.id, 2, vector(1))).resolves.toBe(1);
+    await expect(putEmbedding(near.id, 1, vector(-1))).resolves.toBe(0);
+    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
       near.id,
       far.id,
     ]);
-    expect(
-      (await store.pendingEmbeddings(100)).filter((row) => row.repository === repository),
-    ).toEqual([pending]);
+  },
+);
+
+dbTest(
+  'matches a saved title with search operators when its words are quoted',
+  async ({ input, machine, repository }) => {
+    const title = 'Avoid -force pushes';
+    const saved = await store.create(input({ title }), machine);
+    const search = { repository, mode: 'text' as const, limit: 10 };
+    // Parsed as web search, `-force` excludes the learning that contains it.
+    await expect(store.search({ ...search, query: title })).resolves.toEqual([]);
+    const plain = await store.search({ ...search, query: plainWords(title) });
+    expect(plain.map(({ id }) => id)).toEqual([saved.id]);
   },
 );

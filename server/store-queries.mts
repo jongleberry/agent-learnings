@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 function readSql(path: string): string {
   return readFileSync(new URL(`./sql/${path}.sql`, import.meta.url), 'utf8');
@@ -6,9 +6,30 @@ function readSql(path: string): string {
 
 // Rendering the shared projection into each statement keeps its scan visible in query plans.
 const learningLinks = readSql('fragments/learning-links').trim();
+const learningUsage = readSql('fragments/learning-usage').trim();
 
 function readQuery(name: string): string {
-  return readSql(name).replaceAll('/* fragment:learning-links */', learningLinks);
+  return readSql(name)
+    .replaceAll('/* fragment:learning-links */', learningLinks)
+    .replaceAll('/* fragment:learning-usage */', learningUsage);
+}
+
+const migrationsDirectory = new URL('./sql/migrations/', import.meta.url);
+
+export interface Migration {
+  name: string;
+  sql: string;
+}
+
+/** Numbered migration files in the order they apply. */
+export function readMigrations(): Migration[] {
+  return readdirSync(migrationsDirectory)
+    .filter((file) => file.endsWith('.sql'))
+    .toSorted()
+    .map((file) => ({
+      name: file.slice(0, -'.sql'.length),
+      sql: readFileSync(new URL(file, migrationsDirectory), 'utf8'),
+    }));
 }
 
 export const sql = {
@@ -18,10 +39,15 @@ export const sql = {
   get: readQuery('get-learning'),
   history: readQuery('learning-history'),
   link: readQuery('insert-link'),
-  migrate: readQuery('migrate'),
-  pendingEmbeddings: readQuery('pending-embeddings'),
   provision: readQuery('provision-machine'),
-  putEmbedding: readQuery('put-embedding'),
+  recordUsage: readQuery('record-usage'),
   search: readQuery('search-learnings'),
   update: readQuery('update-learning'),
+};
+
+export const embeddingSql = {
+  inputs: readQuery('embedding-inputs'),
+  putEmbeddings: readQuery('put-embeddings'),
+  reject: readQuery('reject-embeddings'),
+  sweep: readQuery('sweep-embeddings'),
 };

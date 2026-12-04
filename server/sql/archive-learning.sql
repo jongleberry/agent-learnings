@@ -1,7 +1,8 @@
 WITH changed AS (
   UPDATE learnings SET
     archived = true, note = $3, source = $4, machine = $5,
-    version = version + 1, embedding = NULL
+    version = version + 1, updated_at = now(),
+    embedding = NULL, embedding_model = NULL, embedding_input_hash = NULL, embedded_at = NULL
   WHERE id = $1 AND version = $2 AND NOT archived
     AND ($6::uuid IS NULL OR ($6 <> $1 AND EXISTS (SELECT 1 FROM learnings WHERE id = $6)))
   RETURNING id, repository, paths, title, markdown, source, version, archived, note, machine

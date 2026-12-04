@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import type { Context } from 'hono';
 import { z } from 'zod';
 import {
   archiveSchema,
@@ -12,11 +11,13 @@ import {
   updateSchema,
 } from '../shared/contracts.mjs';
 import type { Learning } from '../shared/contracts.mjs';
-import { tryEmbed } from './embeddings.mjs';
+import { parseBody, requireLearning } from './api-support.mjs';
+import type { ApiEnv } from './api-support.mjs';
+import { describeError, tryEmbed } from './embeddings.mjs';
+import { plainWords } from './search-words.mjs';
 import type { Embed } from './embeddings.mjs';
 import type { Store } from './store.mjs';
 
-type ApiEnv = { Variables: { machine: string } };
 type Persistence = Pick<
   Store,
   | 'authenticate'
@@ -27,34 +28,47 @@ type Persistence = Pick<
   | 'archive'
   | 'link'
   | 'search'
-  | 'putEmbedding'
+  | 'recordUsage'
 >;
 
-async function parseBody<T>(context: Context<ApiEnv>, schema: z.ZodType<T>): Promise<T> {
-  if (
-    context.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
-  ) {
-    throw new HTTPException(415, { message: 'Expected application/json' });
-  }
-  let value: unknown;
-  try {
-    value = await context.req.json<unknown>();
-  } catch (cause) {
-    throw new HTTPException(400, { message: 'Invalid JSON', cause });
-  }
-  return schema.parse(value);
+export interface ApiOptions {
+  /** Embeds a search query; without it, semantic search is unavailable. */
+  embed?: Embed | undefined;
+  /** Queues the embedding of one saved learning version; without it, nothing is indexed. */
+  enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
 }
 
-function requireLearning(learning: Learning | null): Learning {
-  if (learning === null) throw new HTTPException(404, { message: 'Learning not found' });
-  return learning;
-}
+export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {
+  /**
+   * Hands the saved version to the embedding worker. The write is already committed, so a queue
+   * failure is logged and left to the worker's sweep instead of failing the request.
+   */
+  async function requestIndexing(learning: Learning) {
+    try {
+      await enqueueEmbed?.({ id: learning.id, version: learning.version });
+    } catch (error) {
+      console.error('Agent Learnings could not queue an embedding', {
+        id: learning.id,
+        version: learning.version,
+        ...describeError(error),
+      });
+    }
+  }
 
-export function createApi(store: Persistence, embed?: Embed) {
-  async function index(learning: Learning) {
-    const embedding = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
-    if (embedding) await store.putEmbedding(learning.id, learning.version, embedding);
-    return embedding;
+  /**
+   * Counts the learnings a request returned, in one statement. The read is already served, so a
+   * counting failure is logged instead of failing it.
+   */
+  async function recordUsage(kind: 'search' | 'read', learnings: Learning[]) {
+    if (learnings.length === 0) return;
+    try {
+      await store.recordUsage(
+        kind,
+        learnings.map(({ id }) => id),
+      );
+    } catch (error) {
+      console.error('Agent Learnings could not record usage', { kind, ...describeError(error) });
+    }
   }
 
   const app = new Hono<ApiEnv>();
@@ -96,29 +110,33 @@ export function createApi(store: Persistence, embed?: Embed) {
   app.post('/v1/learnings', async (context) => {
     const input = await parseBody(context, learningInputSchema);
     const learning = await store.create(input, context.get('machine'));
+    await requestIndexing(learning);
     try {
-      const embedding = await index(learning);
-      const similar = await store.search(
-        {
-          repository: learning.repository,
-          query: learning.title,
-          mode: embedding ? 'hybrid' : 'text',
-          limit: 5,
-          excludeId: learning.id,
-        },
-        embedding,
-      );
+      // Suggestions are keyword-only: the request path never waits on an embedding. The worker
+      // embeds the saved version asynchronously; search is the only synchronous embedding call.
+      const similar = await store.search({
+        repository: learning.repository,
+        query: plainWords(learning.title),
+        mode: 'text',
+        limit: 5,
+        excludeId: learning.id,
+      });
       return context.json(
-        { learning, similar, similarity: embedding ? 'hybrid' : 'keyword-only' },
+        { learning, similar, similarity: 'keyword-only', indexing: 'pending' },
         201,
       );
     } catch {
       // Creation already committed. A suggestion failure must not invite a duplicate on retry.
-      return context.json({ learning, similar: [], similarity: 'unavailable' }, 201);
+      return context.json(
+        { learning, similar: [], similarity: 'unavailable', indexing: 'pending' },
+        201,
+      );
     }
   });
   app.get('/v1/learnings/:id', async (context) => {
-    return context.json(requireLearning(await store.get(idSchema.parse(context.req.param('id')))));
+    const learning = requireLearning(await store.get(idSchema.parse(context.req.param('id'))));
+    await recordUsage('read', [learning]);
+    return context.json(learning);
   });
   app.get('/v1/learnings/:id/history', async (context) => {
     const revisions = await store.history(idSchema.parse(context.req.param('id')));
@@ -133,12 +151,8 @@ export function createApi(store: Persistence, embed?: Embed) {
       throw new HTTPException(409, {
         message: 'Learning is missing, archived, or its revision changed',
       });
-    try {
-      const embedding = await index(learning);
-      return context.json({ ...learning, semanticIndexed: Boolean(embedding) });
-    } catch {
-      return context.json({ ...learning, semanticIndexed: false });
-    }
+    await requestIndexing(learning);
+    return context.json({ ...learning, indexing: 'pending' });
   });
   app.post('/v1/learnings/:id/archive', async (context) => {
     const id = idSchema.parse(context.req.param('id'));
@@ -171,14 +185,18 @@ export function createApi(store: Persistence, embed?: Embed) {
   app.post('/v1/search', async (context) => {
     const input = await parseBody(context, searchSchema);
     if (input.mode === 'path' || input.mode === 'text') {
-      return context.json({ results: await store.search(input), mode: input.mode });
+      const results = await store.search(input);
+      await recordUsage('search', results);
+      return context.json({ results, mode: input.mode });
     }
-    const embedding = await tryEmbed(embed, input.query!);
-    if (!embedding && input.mode === 'semantic') {
+    const query = await tryEmbed(embed, input.query!);
+    if (!query && input.mode === 'semantic') {
       throw new HTTPException(503, { message: 'Semantic search is unavailable' });
     }
-    const mode = embedding ? input.mode : 'text';
-    return context.json({ results: await store.search({ ...input, mode }, embedding), mode }, 200);
+    const mode = query ? input.mode : 'text';
+    const results = await store.search({ ...input, mode }, query);
+    await recordUsage('search', results);
+    return context.json({ results, mode }, 200);
   });
   return app;
 }

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApi } from '../../server/api.mjs';
+import { plainWords } from '../../server/search-words.mjs';
+import type { Embed } from '../../server/embeddings.mjs';
 import type { Learning, LearningInput } from '../../shared/contracts.mjs';
 
 const id = '018f164f-2e8e-7fff-b000-000000000001';
@@ -20,10 +22,12 @@ const item: Learning = {
   archived: false,
   machine: 'laptop',
   links: [],
+  usage: { searchHits: 0, reads: 0, lastUsedAt: null },
 };
 const token = 'local-fixture-token-for-test';
 
-function fixture(embed?: (query: string) => Promise<number[]>) {
+function fixture(embed?: Embed) {
+  const enqueueEmbed = vi.fn().mockResolvedValue(undefined);
   const store = {
     authenticate: vi.fn(async (value: string) => (value === token ? 'laptop' : null)),
     create: vi.fn().mockResolvedValue(item),
@@ -33,21 +37,31 @@ function fixture(embed?: (query: string) => Promise<number[]>) {
     archive: vi.fn().mockResolvedValue({ ...item, version: 2, archived: true }),
     link: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue([item]),
-    putEmbedding: vi.fn().mockResolvedValue(undefined),
+    recordUsage: vi.fn().mockResolvedValue(undefined),
   };
-  const app = createApi(store, embed);
+  const app = createApi(store, { embed, enqueueEmbed });
   const request = async (method: string, path: string, body?: unknown) =>
     app.request(path, {
       method,
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { store, app, request };
+  return { store, app, request, enqueueEmbed };
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('REST contract', () => {
+  it('creates without indexing when no queue is configured', async () => {
+    const app = createApi(fixture().store);
+    const result = await app.request('/v1/learnings', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    expect(result.status).toBe(201);
+  });
+
   it('exposes health and requires a valid machine token on API routes', async () => {
     const { app, request, store } = fixture();
     expect(await (await app.request('/health')).json()).toEqual({ status: 'ok' });
@@ -89,8 +103,8 @@ describe('REST contract', () => {
   });
 
   it('returns suggestions, excludes the created ID and attributes the authenticated machine', async () => {
-    const embed = vi.fn().mockResolvedValue([1, 2]);
-    const { request, store } = fixture(embed);
+    const embed = vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' });
+    const { request, store, enqueueEmbed } = fixture(embed);
     const similar = { ...item, id: targetId };
     store.search.mockResolvedValue([similar]);
     const result = await request('POST', '/v1/learnings', {
@@ -101,25 +115,35 @@ describe('REST contract', () => {
     expect(await result.json()).toEqual({
       learning: item,
       similar: [similar],
-      similarity: 'hybrid',
+      similarity: 'keyword-only',
+      indexing: 'pending',
     });
     expect(store.create).toHaveBeenCalledWith(input, 'laptop');
-    expect(store.putEmbedding).toHaveBeenCalledWith(id, 1, [1, 2]);
-    expect(store.search).toHaveBeenCalledWith(
-      { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
-      [1, 2],
-    );
+    // Suggestions on create are not usage.
+    expect(store.recordUsage).not.toHaveBeenCalled();
+    expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 1 });
+    // Create never waits on an embedding: suggestions are keyword-only.
+    expect(embed).not.toHaveBeenCalled();
+    expect(store.search).toHaveBeenCalledWith({
+      repository: input.repository,
+      query: '"Use" "transactions"',
+      mode: 'text',
+      limit: 5,
+      excludeId: id,
+    });
   });
 
-  it('keeps a committed creation available when provider or suggestions fail', async () => {
-    const { request, store } = fixture(vi.fn().mockRejectedValue(new Error('offline')));
-    const first = await request('POST', '/v1/learnings', input);
-    expect(await first.json()).toMatchObject({ similarity: 'keyword-only' });
-    expect(store.putEmbedding).not.toHaveBeenCalled();
+  it('confirms a committed creation with no suggestions when the suggestion lookup fails', async () => {
+    const { request, store } = fixture();
     store.search.mockRejectedValueOnce(new Error('down'));
     const second = await request('POST', '/v1/learnings', input);
     expect(second.status).toBe(201);
-    expect(await second.json()).toEqual({ learning: item, similar: [], similarity: 'unavailable' });
+    expect(await second.json()).toEqual({
+      learning: item,
+      similar: [],
+      similarity: 'unavailable',
+      indexing: 'pending',
+    });
   });
 
   it('reads a learning and its history, and distinguishes missing records', async () => {
@@ -133,17 +157,69 @@ describe('REST contract', () => {
     expect((await request('GET', `${endpoint}/history`)).status).toBe(404);
   });
 
-  it('reports conflicts and does not undo a successful revision when indexing fails', async () => {
-    const { request, store } = fixture(vi.fn().mockResolvedValue([1, 2]));
+  it('counts a read only when a learning is fetched by id', async () => {
+    const { request, store } = fixture();
+    const endpoint = `/v1/learnings/${id}`;
+    await request('GET', endpoint);
+    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('read', [id]);
+    store.recordUsage.mockClear();
+    store.get.mockResolvedValueOnce(null);
+    await request('GET', endpoint);
+    await request('GET', `${endpoint}/history`);
+    expect(store.recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('counts every returned learning once per search, in any mode, and skips empty results', async () => {
+    const other = { ...item, id: targetId };
+    const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
+    const counted = await Promise.all(
+      ['path', 'text', 'semantic', 'hybrid'].map(async (mode) => {
+        const { request, store } = fixture(
+          vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' }),
+        );
+        store.search.mockResolvedValue([item, other]);
+        await request('POST', '/v1/search', { ...base, mode });
+        return store.recordUsage.mock.calls;
+      }),
+    );
+    expect(counted).toEqual(Array.from({ length: 4 }, () => [['search', [id, targetId]]]));
+
+    const { request, store } = fixture();
+    store.search.mockResolvedValue([]);
+    await request('POST', '/v1/search', { ...base, mode: 'text' });
+    expect(store.recordUsage).not.toHaveBeenCalled();
+  });
+
+  it('serves reads when counting usage fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { request, store } = fixture();
+    store.recordUsage.mockRejectedValue(new Error('write failed'));
+    const result = await request('GET', `/v1/learnings/${id}`);
+    expect(result.status).toBe(200);
+    expect(log).toHaveBeenCalledWith('Agent Learnings could not record usage', {
+      kind: 'read',
+      name: 'Error',
+    });
+  });
+
+  it('reports conflicts and does not undo a successful revision when queueing fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { request, store, enqueueEmbed } = fixture();
     const endpoint = `/v1/learnings/${id}`;
     const update = { ...input, version: 1, note: 'Clarify the requirement' };
     const result = await request('PATCH', endpoint, update);
-    expect(await result.json()).toMatchObject({ version: 2, semanticIndexed: true });
+    expect(await result.json()).toMatchObject({ version: 2, indexing: 'pending' });
     expect(store.update).toHaveBeenCalledWith(id, 1, input, update.note, 'laptop');
-    store.putEmbedding.mockRejectedValueOnce(new Error('write unavailable'));
+    expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 2 });
+    enqueueEmbed.mockRejectedValueOnce(new Error('queue unavailable'));
     expect(await (await request('PATCH', endpoint, update)).json()).toMatchObject({
       version: 2,
-      semanticIndexed: false,
+      indexing: 'pending',
+    });
+    expect(log).toHaveBeenCalledWith('Agent Learnings could not queue an embedding', {
+      id,
+      version: 2,
+      name: 'Error',
     });
     store.update.mockResolvedValueOnce(null);
     expect((await request('PATCH', endpoint, update)).status).toBe(409);
@@ -185,7 +261,7 @@ describe('REST contract', () => {
   });
 
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {
-    const enabled = fixture(vi.fn().mockResolvedValue([1, 2]));
+    const enabled = fixture(vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' }));
     const disabled = fixture();
     const endpoint = '/v1/search';
     const base = { repository: input.repository, query: 'transactions', paths: ['src/a/b.ts'] };
@@ -194,7 +270,7 @@ describe('REST contract', () => {
     ).toEqual({ results: [item], mode: 'hybrid' });
     expect(enabled.store.search).toHaveBeenCalledWith(
       { ...base, mode: 'hybrid', limit: 10 },
-      [1, 2],
+      { embedding: [1, 2], model: 'test-model' },
     );
     expect(
       await (await disabled.request('POST', endpoint, { ...base, mode: 'hybrid' })).json(),
@@ -230,4 +306,11 @@ describe('REST contract', () => {
     expect(await result.json()).toEqual({ error: 'Internal error' });
     expect(log).toHaveBeenCalledWith('Agent Learnings request failed', { name: 'Error' });
   });
+});
+
+it('quotes each word of a title for a keyword search, and drops operators and punctuation', () => {
+  expect(plainWords('Avoid -force or "quoted" pushes')).toBe(
+    '"Avoid" "force" "or" "quoted" "pushes"',
+  );
+  expect(plainWords('--- !!')).toBe('');
 });

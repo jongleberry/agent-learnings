@@ -24,9 +24,28 @@ pnpm start
 
 Save the value printed by the token command as `AGENT_LEARNINGS_TOKEN` in your shell or MCP client's environment. Each machine can use its own token. Running the command again with the same machine name replaces the previous token. The service defaults to `127.0.0.1:8787`. Set `AGENT_LEARNINGS_URL` when clients use another address.
 
-To run the app in Docker as well, use `docker compose run --rm app node dist/server/server.mjs migrate` and `docker compose run --rm app node dist/server/server.mjs token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run the migration before starting any new version, including an upgrade of an existing database: `pnpm start migrate` from a checkout, or `docker compose build app && docker compose run --rm app node dist/server/server.mjs migrate` before `docker compose up -d app`. Migrations are safe to rerun.
+To run the app in Docker as well, use `docker compose run --rm app node dist/server/server.mjs migrate` and `docker compose run --rm app node dist/server/server.mjs token my-machine`, then `docker compose up -d app`. Keep the default loopback binding for local use. For remote access, use TLS and set a private `DATABASE_URL` for the app. Run the migration before starting any new version, including an upgrade of an existing database, and stop the old version first. From a checkout, stop the server and worker, then run `pnpm build` and `pnpm start migrate` before starting them again. With Docker:
 
-Set `OPENAI_API_KEY` on the server to enable semantic search. The server sends the learning title and Markdown for indexing, and the query text for semantic search, to OpenAI. File and keyword search work without a key. If indexing a revision fails, run `pnpm start reindex` with the key set to index up to 50 pending revisions per invocation.
+```sh
+docker compose stop app worker
+docker compose build app worker
+docker compose run --rm app node dist/server/server.mjs migrate
+docker compose up -d app worker
+```
+
+Leave `worker` out of the last command when `OPENAI_API_KEY` is not set. Migrations are safe to rerun.
+
+### Semantic search and the embedding worker
+
+Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a `semantic` or `hybrid` search, which embeds its query.
+
+- Set `VALKEY_URL` on the API and the worker; it must use database 0, since the queues are separated by key prefix. With Compose, both services already point at its `valkey` service. Outside Compose, start a Valkey that the host can reach, for example `docker run -d --name agent-learnings-valkey -p 127.0.0.1:6379:6379 valkey/valkey:8`, and use `redis://127.0.0.1:6379`. Without it the API still serves path and keyword search, but queues nothing and logs that indexing is off.
+- Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title and Markdown, and the query text, to OpenAI.
+- Run the worker with `pnpm start worker` (`node dist/server/server.mjs worker`); `docker compose up -d` starts it as the `worker` service. Every 5 minutes it also sweeps for learnings with no embedding, an embedding from a different `EMBEDDING_MODEL`, or content that changed, and queues them. It checks every minute that the sweep's schedule still exists in Valkey and writes it back if a flush removed it. One request embeds up to `EMBEDDING_REQUEST_SIZE` learnings. If OpenAI rejects one learning's text (for example an input over the token limit), the others in its request still get vectors, and the sweep skips that version until it is edited or `EMBEDDING_MODEL` changes. While `EMBEDDING_MODEL` changes, semantic search compares only vectors made by the current model; keyword and path scoring still apply.
+- Rate limits: every request the worker sends to OpenAI, including one-by-one retries after a rejected request, first waits until it fits both `EMBEDDING_REQUESTS_PER_MINUTE` (default 500) and `EMBEDDING_TOKENS_PER_MINUTE` (default 500,000) over the last 60 seconds. Tokens are estimated at one per three characters, which overestimates English text. A job whose learnings would exceed the token budget sends them as several requests, saving each request's vectors before the next; a single learning estimated above the whole budget is sent alone once the minute is clear. Stopping the worker cancels requests still waiting for a permit; their jobs retry later. Set both below your OpenAI account's limits for the embedding model. The limits apply per worker process, so run one worker. A backlog is paced by these limits rather than sent at once. If OpenAI still answers 429, the job retries with backoff, and the sweep re-queues anything left.
+- Tune with `EMBEDDING_MODEL` (default `text-embedding-3-small`, 1536 dimensions), `EMBEDDING_CONCURRENCY`, `EMBEDDING_REQUEST_SIZE`, `EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`, `EMBEDDING_SWEEP_INTERVAL_MS` and `EMBEDDING_SWEEP_SCAN`. Each has a validated range. Compose forwards each from your shell or `.env`, and passes `EMBEDDING_MODEL` to both services, since the API embeds queries with the model the worker used.
+
+Upgrading from a version before the embedding queue: stop the old server (and any process that writes learnings) before running `migrate`. Migration 0002 adds embedding provenance that the old server's writes do not satisfy. Rolling back after migration 0002 is not supported; restore the database from a backup taken before the upgrade.
 
 ## Use the CLI and MCP
 
@@ -52,7 +71,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 `pnpm lint` runs Oxfmt, type-aware Oxlint, strict TypeScript, dependency-cruiser, Knip, and lockfile deduplication. CI also checks workflow syntax and security, committed secrets, file complexity, dependency licenses and vulnerabilities, the npm package, and the container build.
 
-Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
+Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 database whose name starts with `voucha_tmp_` (for example `postgresql://user:password@127.0.0.1:5432/voucha_tmp_agent_learnings`), and `TEST_VALKEY_URL` pointing at a disposable Valkey 7 or newer instance reachable from the host (for example `redis://127.0.0.1:6379`). The Compose Valkey service publishes no host port, so start a separate one, such as `docker run --rm -p 127.0.0.1:6379:6379 valkey/valkey:8`. Tests use pgvector and fake the OpenAI boundary. CI requires 100% statements, branches, functions, and lines for every source file.
 
 ### Urgent dependency security fixes
 

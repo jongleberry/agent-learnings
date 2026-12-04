@@ -8,15 +8,17 @@ Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARN
 
 All successful tools return the HTTP response body under `structuredContent.result` and include a JSON text copy in `content`. Tool failures set `isError: true` and provide text. MCP clients may add a namespace to the tool names shown here.
 
-| Tool      | Arguments                                                                  | Result under `structuredContent.result` |
-| --------- | -------------------------------------------------------------------------- | --------------------------------------- |
-| `search`  | `{input: {repository, mode, paths?, query?, limit?, excludeId?}}`          | `{results, mode}`                       |
-| `get`     | `{id}`                                                                     | Current learning                        |
-| `history` | `{id}`                                                                     | Array of revisions, oldest first        |
-| `add`     | `{input: {repository, paths, title, markdown, source}}`                    | `{learning, similar, similarity}`       |
-| `update`  | `{id, input: {repository, paths, title, markdown, source, version, note}}` | Revised learning with `semanticIndexed` |
-| `archive` | `{id, input: {version, note, source, relatedId?}}`                         | Archived learning                       |
-| `link`    | `{id, input: {targetId, reason, source}}`                                  | `{linked: true}`                        |
+| Tool      | Arguments                                                                  | Result under `structuredContent.result`     |
+| --------- | -------------------------------------------------------------------------- | ------------------------------------------- |
+| `search`  | `{input: {repository, mode, paths?, query?, limit?, excludeId?}}`          | `{results, mode}`                           |
+| `get`     | `{id}`                                                                     | Current learning                            |
+| `history` | `{id}`                                                                     | Array of revisions, oldest first            |
+| `add`     | `{input: {repository, paths, title, markdown, source}}`                    | `{learning, similar, similarity, indexing}` |
+| `update`  | `{id, input: {repository, paths, title, markdown, source, version, note}}` | Revised learning with `indexing`            |
+| `archive` | `{id, input: {version, note, source, relatedId?}}`                         | Archived learning                           |
+| `link`    | `{id, input: {targetId, reason, source}}`                                  | `{linked: true}`                            |
+
+Every learning an MCP tool returns includes `usage: {searchHits, reads, lastUsedAt}`. The `search` tool counts the learnings it returns and `get` counts a read; the `similar` list from `add`, `history`, and writes do not count. See [usage](api.md#usage).
 
 The [HTTP reference](api.md) defines each input and the search and versioning behavior. The `input` wrapper belongs to MCP. The underlying HTTP endpoint and CLI take the object directly.
 
@@ -60,6 +62,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths. `indexing: "pending"` on `add` and `update` means the saved version still needs a vector. The learning is found by path and keyword search at once, and by semantic search once a running embedding worker has embedded it. Without a configured worker it stays pending.
 
 For when to search, create, revise, link, or archive, see the [`using-learnings`](../plugins/codex/skills/using-learnings/SKILL.md) and [`writing-learnings`](../plugins/codex/skills/writing-learnings/SKILL.md) plugin skills.
