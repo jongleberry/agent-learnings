@@ -4,3 +4,8 @@ saveExact: true
 # protobufjs (via glide-mq) only runs an optional postinstall version check; it is denied.
 allowBuilds:
   protobufjs: false
+# pnpm itself (packageManager) may be newer than the release-age window that dependencies wait for.
+minimumReleaseAgeExclude:
+  - pnpm
+  - '@pnpm/exe'
+  - '@pnpm/exe.*'

@@ -96,6 +96,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Check the schema catalog matches the migrations
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          # The tests migrated the database; no-mistakes reads its schema from this catalog.
+          pnpm schema:catalog
+          git diff --exit-code server/schema-catalog.json
       - name: Serve a learning from the packed npm artifact
         env:
           PGPASSWORD: local_ci

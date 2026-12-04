@@ -3,36 +3,40 @@ WITH search_query AS (
     cardinality($2::text[]) > 0 AS has_path_filter,
     '%' || replace(replace(replace($3, '\', '\\'), '%', '\%'), '_', '\_') || '%' AS literal
 ), signals AS (
-  SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, updated_at,
-    $4 = 'exact' AND title ILIKE literal AS title_hit,
+  SELECT learning.id, learning.repository, learning.paths, learning.title, learning.markdown, learning.source,
+    learning.version, learning.archived, learning.note, learning.machine, learning.updated_at,
+    $4 = 'exact' AND learning.title ILIKE search_query.literal AS title_hit,
     ARRAY(
-      SELECT DISTINCT stored.path FROM unnest(paths) AS stored(path)
+      SELECT DISTINCT stored.path FROM unnest(learning.paths) AS stored(path)
       WHERE EXISTS (
         SELECT 1 FROM unnest($2::text[]) AS requested(path)
         WHERE stored.path = requested.path
+          -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
           OR (right(stored.path, 1) = '/' AND starts_with(requested.path, stored.path))
+          -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
           OR (right(requested.path, 1) = '/' AND starts_with(stored.path, requested.path))
       ) ORDER BY stored.path
     ) AS matched_paths,
-    has_path_filter,
-    CASE WHEN $4 IN ('text', 'hybrid') AND search_document @@ words
-      THEN ts_rank(search_document, words) ELSE 0
+    search_query.has_path_filter,
+    CASE WHEN $4 IN ('text', 'hybrid') AND learning.search_document @@ search_query.words
+      THEN ts_rank(learning.search_document, search_query.words) ELSE 0
     END AS text_rank,
     CASE WHEN $4 IN ('semantic', 'hybrid') THEN
       NULLIF(
-        CASE WHEN embedding_model = $8::text THEN embedding <=> $7::vector(1536) END,
+        CASE WHEN learning.embedding_model = $8::text THEN learning.embedding <=> $7::vector(1536) END,
         'NaN'::double precision
       )
     END AS distance
-  FROM learnings CROSS JOIN search_query
-  WHERE repository = $1 AND NOT archived AND id IS DISTINCT FROM $6::uuid
-    AND ($4 <> 'text' OR search_document @@ words)
-    AND ($4 <> 'exact' OR title ILIKE literal OR markdown ILIKE literal)
-    AND ($4 <> 'semantic' OR (embedding IS NOT NULL AND embedding_model = $8::text))
+  FROM learnings AS learning CROSS JOIN search_query
+  WHERE learning.repository = $1 AND NOT learning.archived AND learning.id IS DISTINCT FROM $6::uuid
+    AND ($4 <> 'text' OR learning.search_document @@ search_query.words)
+    AND ($4 <> 'exact' OR learning.title ILIKE search_query.literal OR learning.markdown ILIKE search_query.literal)
+    AND ($4 <> 'semantic' OR (learning.embedding IS NOT NULL AND learning.embedding_model = $8::text))
 ), eligible AS (
   SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, updated_at, title_hit, matched_paths, text_rank, distance,
     CASE WHEN has_path_filter THEN cardinality(matched_paths) ELSE NULL END AS path_rank
   FROM signals
+  -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
   WHERE NOT has_path_filter OR cardinality(paths) = 0 OR cardinality(matched_paths) > 0
 ), ranked AS (
   SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths,

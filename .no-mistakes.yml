@@ -1,0 +1,93 @@
+# Static checks run by `pnpm lint:no-mistakes` and CI. See https://github.com/jongleberry/no-mistakes.
+# After changing a migration, run `pnpm schema:catalog` against a freshly migrated database; CI checks it.
+#
+# Every statement the server runs lives in a .sql file under server/sql, so the PostgreSQL rules read
+# those files (`executorNames: []`) instead of following `.query()` calls through TypeScript.
+# server/sql/fragments holds expressions spliced into statements at load time; it is not a statement.
+unanalyzable: report
+reportUnusedDisableDirectives: report
+reportUnusedAllowEntries: report
+
+rules:
+  # Statements the server runs: every one names its columns, is bounded, pages by keyset,
+  # compares uuid columns untransformed, and changes no schema.
+  - rule: postgres-explicit-columns
+    scope: repository
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-bounded-statements
+    scope: repository
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-no-offset
+    scope: repository
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+  - rule: postgres-no-transformed-uuid-predicates
+    scope: repository
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-sql-statement-policy
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/*.sql']
+      exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+
+  # Schema: named constraints, indexed foreign keys with an explicit ON DELETE, uuid keys.
+  - rule: postgres-require-named-constraints
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-require-fk-on-delete
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-fk-index
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-redundant-index
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-identifier-length
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-key-column-types
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      allowedTypes: [uuid, text]
+      allow:
+        - object: constraint:learning_revisions.learning_revisions_pkey
+          reason: A revision is keyed by its learning's uuid and a version number within it.
+        - object: constraint:learning_usage_daily.learning_usage_daily_pkey
+          reason: A usage row is keyed by its learning's uuid and the UTC day it counts.
+
+  # TypeScript.
+  - rule: unique-exports
+    scope: repository
+  - rule: unconstructed-error-class
+    scope: repository
+
+  # GitHub Actions.
+  - rule: github-actions-pinned-hash
+    scope: repository
+  - rule: github-actions-job-timeouts
+    scope: repository
+  - rule: github-actions-checkout-credentials
+    scope: repository
+  - rule: github-actions-job-permissions
+    scope: repository
