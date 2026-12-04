@@ -1,6 +1,6 @@
 # Search and tool examples
 
-MCP tool names may carry a client prefix. Successful results are under `structuredContent.result`. The CLI takes the inner JSON as a positional argument and reads the URL and token from `AGENT_LEARNINGS_URL` and `AGENT_LEARNINGS_TOKEN`. Prefer MCP when connected; the CLI is the fallback. The full contracts are in `docs/api.md` and `docs/mcp.md`.
+MCP tool names may carry a client prefix. Successful results are under `structuredContent.result`. The CLI takes the inner JSON as a positional argument and reads the URL and token from `AGENT_LEARNINGS_URL` and `AGENT_LEARNINGS_TOKEN`. Prefer MCP when connected; the CLI is the fallback. The full contracts are in the repository's [HTTP API](https://github.com/jongleberry/agent-learnings/blob/main/docs/api.md) and [MCP](https://github.com/jongleberry/agent-learnings/blob/main/docs/mcp.md) docs, which an installed plugin does not include.
 
 ## Plan
 

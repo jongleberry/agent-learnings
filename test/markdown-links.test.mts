@@ -3,7 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '..');
-const link = /\]\(([^)\s#]+)(?:#[^)]*)?\)/g;
+// Inline links, with or without a title, and reference definitions (`[name]: target`).
+const link = /\]\(<?([^)\s#>]+)>?(?:#[^)\s]*)?(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*<?([^\s#>]+)/gm;
 
 function markdownFiles(): string[] {
   const roots = ['docs', 'plugins'].flatMap((directory) =>
@@ -17,7 +18,7 @@ function markdownFiles(): string[] {
 it('points every repository-relative Markdown link at a file that exists', () => {
   const broken = markdownFiles().flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(link)]
-      .map((match) => match[1] ?? '')
+      .map((match) => match[1] ?? match[2] ?? '')
       .filter((target) => !/^[a-z]+:/i.test(target))
       .filter((target) => !existsSync(resolve(dirname(file), target)))
       .map((target) => `${file.slice(root.length + 1)}: ${target}`),
