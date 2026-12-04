@@ -111,25 +111,17 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
     const learning = await store.create(input, context.get('machine'));
     await requestIndexing(learning);
     try {
-      // The only embedding in the request path: the query vector for the similar suggestions.
-      const query = await tryEmbed(embed, `${learning.title}\n${learning.markdown}`);
-      const similar = await store.search(
-        {
-          repository: learning.repository,
-          query: learning.title,
-          mode: query ? 'hybrid' : 'text',
-          limit: 5,
-          excludeId: learning.id,
-        },
-        query,
-      );
+      // Suggestions are keyword-only: the request path never waits on an embedding. The worker
+      // embeds the saved version asynchronously; search is the only synchronous embedding call.
+      const similar = await store.search({
+        repository: learning.repository,
+        query: learning.title,
+        mode: 'text',
+        limit: 5,
+        excludeId: learning.id,
+      });
       return context.json(
-        {
-          learning,
-          similar,
-          similarity: query ? 'hybrid' : 'keyword-only',
-          indexing: 'pending',
-        },
+        { learning, similar, similarity: 'keyword-only', indexing: 'pending' },
         201,
       );
     } catch {

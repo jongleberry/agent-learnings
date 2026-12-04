@@ -24,7 +24,7 @@ To run the app in Docker as well, use `docker compose run --rm app node dist/ser
 
 ### Semantic search and the embedding worker
 
-Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so indexing never delays a create or revision. When an API key is configured, a create still waits for one OpenAI query embedding to rank similar suggestions.
+Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a `semantic` or `hybrid` search, which embeds its query.
 
 - Set `VALKEY_URL` (for example `redis://127.0.0.1:6379`) on the API and the worker. Without it the API still serves path and keyword search, but queues nothing and logs that indexing is off.
 - Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title and Markdown, and the query text, to OpenAI.

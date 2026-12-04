@@ -114,17 +114,22 @@ describe('REST contract', () => {
     expect(await result.json()).toEqual({
       learning: item,
       similar: [similar],
-      similarity: 'hybrid',
+      similarity: 'keyword-only',
       indexing: 'pending',
     });
     expect(store.create).toHaveBeenCalledWith(input, 'laptop');
     // Suggestions on create are not usage.
     expect(store.recordUsage).not.toHaveBeenCalled();
     expect(enqueueEmbed).toHaveBeenCalledWith({ id, version: 1 });
-    expect(store.search).toHaveBeenCalledWith(
-      { repository: input.repository, query: input.title, mode: 'hybrid', limit: 5, excludeId: id },
-      { embedding: [1, 2], model: 'test-model' },
-    );
+    // Create never waits on an embedding: suggestions are keyword-only.
+    expect(embed).not.toHaveBeenCalled();
+    expect(store.search).toHaveBeenCalledWith({
+      repository: input.repository,
+      query: input.title,
+      mode: 'text',
+      limit: 5,
+      excludeId: id,
+    });
   });
 
   it('keeps a committed creation available when provider or suggestions fail', async () => {
