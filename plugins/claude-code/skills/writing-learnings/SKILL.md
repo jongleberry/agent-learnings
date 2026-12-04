@@ -22,7 +22,7 @@ At the end of a task, ask: did I learn something the code does not show, that co
 - **An invariant, rule, or convention** ("always use X", "never do Y"). A learning is not enforced. Propose the rule where it can be enforced: a lint rule or test if a machine can check it, otherwise `AGENTS.md` or the owning skill. Tell the person which you propose and why.
 - Anything the code, git history, or docs already show.
 - Task status, plans, or session notes.
-- A secret, token, credential, or private personal data. Say where it lives, never its value. This holds for every tool argument, not only the saved learning: keep the value out of duplicate-check searches, updates, and links too.
+- A secret, token, credential, or private personal data. Say where it lives, never its value. This holds for every tool argument, not only the saved learning: keep the value, and names, email addresses, or customer identifiers, out of duplicate-check searches, updates, and links too. With embeddings enabled a query is sent to OpenAI.
 
 | Bad                                                 | Good                                                                                                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,1 @@
+{"id":"018f164f-2e8e-7fff-b000-000000000007","version":1,"archived":false,"repository":"example/payments","paths":["deploy/"],"title":"Staging deploy fails with 401 after key rotation","markdown":"The staging key lives in the secrets manager under payments/staging.","source":{"harness":"claude-code","model":"opus","sessionId":"sess-0"},"links":[]}

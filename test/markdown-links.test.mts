@@ -6,7 +6,7 @@ const root = resolve(import.meta.dirname, '..');
 const link = /\]\(([^)\s#]+)(?:#[^)]*)?\)/g;
 
 function markdownFiles(): string[] {
-  const roots = ['docs', 'evals', 'plugins'].flatMap((directory) =>
+  const roots = ['docs', 'plugins'].flatMap((directory) =>
     readdirSync(join(root, directory), { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith('.md') && !name.includes('node_modules'))
       .map((name) => join(root, directory, name)),
