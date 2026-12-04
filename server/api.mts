@@ -14,6 +14,7 @@ import type { Learning } from '../shared/contracts.mjs';
 import { parseBody, requireLearning } from './api-support.mjs';
 import type { ApiEnv } from './api-support.mjs';
 import { describeError, tryEmbed } from './embeddings.mjs';
+import { plainWords } from './search-words.mjs';
 import type { Embed } from './embeddings.mjs';
 import type { Store } from './store.mjs';
 
@@ -35,14 +36,6 @@ export interface ApiOptions {
   embed?: Embed | undefined;
   /** Queues the embedding of one saved learning version; without it, nothing is indexed. */
   enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
-}
-
-/**
- * A saved title as plain search words: each word is quoted, so `-force` or `or` in a title is a
- * word to match, not a web-search operator. Explicit searches keep the operators.
- */
-export function plainWords(text: string): string {
-  return (text.match(/[\p{L}\p{N}_]+/gu) ?? []).map((word) => `"${word}"`).join(' ');
 }
 
 export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {

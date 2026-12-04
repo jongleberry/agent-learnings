@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { LearningInput, Source } from '../../shared/contracts.mjs';
 import { EmbeddingStore } from '../../server/embedding-store.mjs';
-import { plainWords } from '../../server/api.mjs';
+import { plainWords } from '../../server/search-words.mjs';
 import { Store } from '../../server/store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;

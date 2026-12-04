@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApi, plainWords } from '../../server/api.mjs';
+import { createApi } from '../../server/api.mjs';
+import { plainWords } from '../../server/search-words.mjs';
 import type { Embed } from '../../server/embeddings.mjs';
 import type { Learning, LearningInput } from '../../shared/contracts.mjs';
 
