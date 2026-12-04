@@ -37,6 +37,7 @@ it('exposes tools and returns structured API results and errors over MCP', async
       repository: 'owner/repo',
       paths: ['a'],
       title: 'title',
+      description: 'summary',
       markdown: 'body',
       source,
     };
@@ -44,7 +45,7 @@ it('exposes tools and returns structured API results and errors over MCP', async
       (
         [
           ['add', { input }],
-          ['search', { input: { repository: 'owner/repo', mode: 'text', query: 'word' } }],
+          ['search', { input: { repository: 'owner/repo', textSearch: 'word' } }],
           ['update', { id: 'a', input: { ...input, version: 1, note: 'edit' } }],
           ['archive', { id: 'a', input: { version: 1, note: 'done', source } }],
           [

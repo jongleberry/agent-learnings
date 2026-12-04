@@ -35,13 +35,15 @@ docker compose up -d app worker
 
 Leave `worker` out of the last command when `OPENAI_API_KEY` is not set. Migrations are safe to rerun.
 
+The API caps a learning's title at `LEARNING_TITLE_MAX_CHARACTERS` (default 100, at most 1000) and its description at `LEARNING_DESCRIPTION_MAX_CHARACTERS` (default 500, at most 4000).
+
 ### Semantic search and the embedding worker
 
-Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a `semantic` or `hybrid` search, which embeds its query.
+Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a search with `semanticSearch`, which embeds its query.
 
-- Set `VALKEY_URL` on the API and the worker; it must use database 0, since the queues are separated by key prefix. With Compose, both services already point at its `valkey` service. Outside Compose, start a Valkey that the host can reach, for example `docker run -d --name agent-learnings-valkey -p 127.0.0.1:6379:6379 valkey/valkey:8`, and use `redis://127.0.0.1:6379`. Without it the API still serves path and keyword search, but queues nothing and logs that indexing is off.
-- Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title and Markdown, and the query text, to OpenAI.
-- Run the worker with `pnpm start worker` (`node dist/server/server.mjs worker`); `docker compose up -d` starts it as the `worker` service. Every 5 minutes it also sweeps for learnings with no embedding, an embedding from a different `EMBEDDING_MODEL`, or content that changed, and queues them. It checks every minute that the sweep's schedule still exists in Valkey and writes it back if a flush removed it. One request embeds up to `EMBEDDING_REQUEST_SIZE` learnings. If OpenAI rejects one learning's text (for example an input over the token limit), the others in its request still get vectors, and the sweep skips that version until it is edited or `EMBEDDING_MODEL` changes. While `EMBEDDING_MODEL` changes, semantic search compares only vectors made by the current model; keyword and path scoring still apply.
+- Set `VALKEY_URL` on the API and the worker; it must use database 0, since the queues are separated by key prefix. With Compose, both services already point at its `valkey` service. Outside Compose, start a Valkey that the host can reach, for example `docker run -d --name agent-learnings-valkey -p 127.0.0.1:6379:6379 valkey/valkey:8`, and use `redis://127.0.0.1:6379`. Without it the API still serves every search filter, but queues nothing and logs that indexing is off.
+- Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title, description, and Markdown, and the query text, to OpenAI.
+- Run the worker with `pnpm start worker` (`node dist/server/server.mjs worker`); `docker compose up -d` starts it as the `worker` service. Every 5 minutes it also sweeps for learnings with no embedding, an embedding from a different `EMBEDDING_MODEL`, or content that changed, and queues them. It checks every minute that the sweep's schedule still exists in Valkey and writes it back if a flush removed it. One request embeds up to `EMBEDDING_REQUEST_SIZE` learnings. If OpenAI rejects one learning's text (for example an input over the token limit), the others in its request still get vectors, and the sweep skips that version until it is edited or `EMBEDDING_MODEL` changes. While `EMBEDDING_MODEL` changes, `semanticSearch` ranks only learnings embedded by the current model; the filters and `textSearch` still apply to all of them.
 - Rate limits: every request the worker sends to OpenAI, including one-by-one retries after a rejected request, first waits until it fits both `EMBEDDING_REQUESTS_PER_MINUTE` (default 500) and `EMBEDDING_TOKENS_PER_MINUTE` (default 500,000) over the last 60 seconds. Tokens are estimated at one per three characters, which overestimates English text. A job whose learnings would exceed the token budget sends them as several requests, saving each request's vectors before the next; a single learning estimated above the whole budget is sent alone once the minute is clear. Stopping the worker cancels requests still waiting for a permit; their jobs retry later. Set both below your OpenAI account's limits for the embedding model. The limits apply per worker process, so run one worker. A backlog is paced by these limits rather than sent at once. If OpenAI still answers 429, the job retries with backoff, and the sweep re-queues anything left.
 - Tune with `EMBEDDING_MODEL` (default `text-embedding-3-small`, 1536 dimensions), `EMBEDDING_CONCURRENCY`, `EMBEDDING_REQUEST_SIZE`, `EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`, `EMBEDDING_SWEEP_INTERVAL_MS` and `EMBEDDING_SWEEP_SCAN`. Each has a validated range. Compose forwards each from your shell or `.env`, and passes `EMBEDDING_MODEL` to both services, since the API embeds queries with the model the worker used.
 
@@ -52,9 +54,9 @@ Upgrading from a version before the embedding queue: stop the old server (and an
 Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/client/cli.mjs` or install the package locally with `npm install --global .` after building. Rerun `npm install --global .` after each rebuild that moves an entry point, so npm refreshes the `agent-learnings` link.
 
 ```sh
-agent-learnings search '{"repository":"Vouchington/Vouchington","mode":"path","paths":["src/payments/charge.ts"]}'
-agent-learnings search '{"repository":"Vouchington/Vouchington","mode":"path"}' --changed --base origin/main
-agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["src/payments/"],"title":"Keep retries idempotent","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123}}'
+agent-learnings search '{"repository":"Vouchington/Vouchington","paths":["/src/payments/charge.ts"]}'
+agent-learnings search '{"repository":"Vouchington/Vouchington"}' --changed --base origin/main
+agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/payments/"],"title":"Keep retries idempotent","description":"Reuse the idempotency key when retrying a charge.","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123}}'
 ```
 
 Upload or install the matching plugin directory from [plugins](plugins/) in your client, with `agent-learnings` on its PATH. Alternatively, register `agent-learnings mcp` as a stdio MCP server and provide the API URL and token through its environment.
@@ -63,7 +65,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 ## Reference
 
-- [HTTP API](docs/api.md) for authentication, search modes, request bodies, and errors.
+- [HTTP API](docs/api.md) for authentication, search filters, request bodies, and errors.
 - [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
 - Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, and [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings.
 

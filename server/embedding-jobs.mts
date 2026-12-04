@@ -19,8 +19,9 @@ export interface JobContext {
   config: Pick<EmbeddingConfig, 'sweepScan' | 'tokensPerMinute'>;
 }
 
-function embeddedText(input: Pick<EmbeddingInput, 'title' | 'markdown'>): string {
-  return `${input.title}\n${input.markdown}`;
+/** The text that is embedded; learning_content_hash in the schema hashes the same lines. */
+function embeddedText(input: Pick<EmbeddingInput, 'title' | 'description' | 'markdown'>): string {
+  return `${input.title}\n${input.description}\n${input.markdown}`;
 }
 
 const versionKey = (learning: LearningVersion) => `${learning.id}:${learning.version}`;

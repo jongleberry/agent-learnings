@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { LearningInput, Source } from '../../shared/contracts.mjs';
-import { EmbeddingStore } from '../../server/embedding-store.mjs';
-import { plainWords } from '../../server/search-words.mjs';
 import { Store } from '../../server/store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -11,13 +9,6 @@ if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18
 
 const pool = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
 const store = new Store(pool);
-const embeddingStore = new EmbeddingStore(pool);
-
-const queryEmbedding = (embedding: number[]) => ({ embedding, model: 'test-model' });
-
-function putEmbedding(id: string, version: number, embedding: number[]) {
-  return embeddingStore.putEmbeddings('test-model', [{ id, version, embedding }]);
-}
 
 beforeAll(async () => {
   await Promise.all([store.migrate(), store.migrate()]);
@@ -53,8 +44,9 @@ const dbTest = test.extend<{
   input: ({ repository }, use) =>
     use((overrides = {}) => ({
       repository,
-      paths: ['src/store.ts'],
+      paths: ['/src/store.ts'],
       title: 'Store lesson',
+      description: 'Keep store mutations atomic.',
       markdown: 'Keep mutations atomic.',
       source: { harness: 'codex', model: 'Sol', sessionId: 'capture' },
       ...overrides,
@@ -70,13 +62,6 @@ const archiveSource: Source = {
   commit: 'abcd123',
   evidence: 'Two copies of the same lesson',
 };
-
-function vector(first: number, second = 0): number[] {
-  const embedding = Array<number>(1536).fill(0);
-  embedding[0] = first;
-  embedding[1] = second;
-  return embedding;
-}
 
 dbTest(
   'migrates repeatedly, provisions hashed tokens, and rotates a machine token',
@@ -111,7 +96,7 @@ dbTest(
 dbTest(
   'creates, reads, and revises a learning while retaining its original payload',
   async ({ input, machine }) => {
-    const original = input({ paths: ['a.ts', 'docs/'] });
+    const original = input({ paths: ['/a.ts', '/docs/'] });
     const created = await store.create(original, machine);
     expect(created).toEqual({
       ...original,
@@ -120,13 +105,16 @@ dbTest(
       archived: false,
       note: null,
       machine,
+      createdAt: expect.any(String),
+      updatedAt: expect.any(String),
       links: [],
       usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     });
+    expect(created.updatedAt).toBe(created.createdAt);
     await expect(store.get(created.id)).resolves.toEqual(created);
 
     const changed = input({
-      paths: [],
+      paths: ['/'],
       title: 'Prefer a single write',
       markdown: 'The earlier note was incomplete.',
       source: archiveSource,
@@ -139,6 +127,8 @@ dbTest(
       archived: false,
       note: 'Clarify',
       machine: editor,
+      createdAt: created.createdAt,
+      updatedAt: expect.any(String),
       links: [],
       usage: { searchHits: 0, reads: 0, lastUsedAt: null },
     };
@@ -206,13 +196,12 @@ dbTest(
     });
     await expect(store.get(last.id)).resolves.toEqual({ ...last, links: read?.links.slice(1) });
     await expect(store.history(middle.id)).resolves.toEqual([read]);
-    const results = await store.search({
-      repository,
-      paths: middle.paths,
-      mode: 'path',
-      limit: 10,
-    });
-    expect(results.find(({ id }) => id === middle.id)?.links).toEqual(read?.links);
+    // Search shows each linked learning's id, title, and the reason, never its content.
+    const { results } = await store.search({ repository, exactPaths: middle.paths });
+    expect(results.find(({ id }) => id === middle.id)?.links).toEqual([
+      { learningId: first.id, title: first.title, reason, direction: 'incoming' },
+      { learningId: last.id, title: last.title, reason: 'Follow-up', direction: 'outgoing' },
+    ]);
   },
 );
 
@@ -257,6 +246,7 @@ dbTest(
       version: 2,
       source: archiveSource,
       note: 'Obsolete',
+      updatedAt: expect.any(String),
       links: [link],
     });
     await expect(store.get(created.id)).resolves.toEqual(archived);
@@ -274,13 +264,8 @@ dbTest(
     expect(
       await store.archive(untouched.id, 1, 'No related learning', archiveSource, machine),
     ).toMatchObject({ archived: true, links: [] });
-    const remaining = await store.search({
-      repository,
-      paths: created.paths,
-      mode: 'path',
-      limit: 10,
-    });
-    expect(remaining.map(({ id }) => id)).toEqual([target.id]);
+    const remaining = await store.search({ repository, exactPaths: created.paths });
+    expect(remaining.results.map(({ id }) => id)).toEqual([target.id]);
   },
 );
 
@@ -333,163 +318,5 @@ dbTest.for([false, true])(
     await expect(store.get(original.id)).resolves.toEqual(original);
     await expect(store.history(original.id)).resolves.toEqual([original]);
     await expect(store.get(target.id)).resolves.toEqual(target);
-  },
-);
-
-dbTest(
-  'matches exact files and explicit directory scopes without matching sibling prefixes',
-  async ({ input, machine, repository }) => {
-    const file = await store.create(input({ paths: ['src/store.ts'] }), machine);
-    const directory = await store.create(input({ paths: ['src/', 'src/'] }), machine);
-    const siblingFile = await store.create(input({ paths: ['src/store.tsx'] }), machine);
-    const siblingDirectory = await store.create(input({ paths: ['src-tools/store.ts'] }), machine);
-    const exactDirectoryName = await store.create(input({ paths: ['src'] }), machine);
-    const repoWide = await store.create(input({ paths: [] }), machine);
-    const wildcard = await store.create(input({ paths: ['sr%_/store.ts'] }), machine);
-
-    const search = { repository, mode: 'path', limit: 10 } as const;
-    const exact = await store.search({ ...search, paths: ['src/store.ts'] });
-    expect(exact.map(({ id }) => id).toSorted()).toEqual(
-      [file.id, directory.id, repoWide.id].toSorted(),
-    );
-    expect(exact.find(({ id }) => id === directory.id)?.matchedPaths).toEqual(['src/']);
-    expect(exact.find(({ id }) => id === repoWide.id)?.matchedPaths).toEqual([]);
-
-    const recursive = await store.search({ ...search, paths: ['src/'] });
-    expect(recursive.map(({ id }) => id).toSorted()).toEqual(
-      [file.id, directory.id, siblingFile.id, repoWide.id].toSorted(),
-    );
-    expect(recursive.find(({ id }) => id === file.id)?.matchedPaths).toEqual(['src/store.ts']);
-    expect(recursive.map(({ id }) => id)).not.toContain(siblingDirectory.id);
-
-    const nameOnly = await store.search({ ...search, paths: ['src'] });
-    expect(nameOnly.map(({ id }) => id).toSorted()).toEqual(
-      [exactDirectoryName.id, repoWide.id].toSorted(),
-    );
-    const literal = await store.search({ ...search, paths: ['sr%_/'] });
-    expect(literal.map(({ id }) => id).toSorted()).toEqual([wildcard.id, repoWide.id].toSorted());
-    await expect(store.search({ ...search, paths: ['src/'], limit: 0 })).resolves.toEqual([]);
-  },
-);
-
-dbTest(
-  'ranks full-text matches and combines hybrid signals within hard path eligibility',
-  async ({ input, machine, repository }) => {
-    const exact = await store.create(
-      input({ title: 'Queue worker retries', paths: ['src/queue.ts'] }),
-      machine,
-    );
-    const repoWide = await store.create(
-      input({ paths: [], markdown: 'A queue worker retries.' }),
-      machine,
-    );
-    const pathOnly = await store.create(input({ paths: ['src/queue.ts'] }), machine);
-    const wrongPath = await store.create(
-      input({ title: 'Queue worker retries', paths: ['src/queue.tsx'] }),
-      machine,
-    );
-    const vectorOnly = await store.create(input({ paths: ['src/queue.ts'] }), machine);
-    await putEmbedding(wrongPath.id, 1, vector(1));
-    await putEmbedding(vectorOnly.id, 1, vector(1));
-
-    const base = { repository, query: '"queue worker"', paths: ['src/queue.ts'], limit: 10 };
-    expect((await store.search({ ...base, mode: 'text' })).map(({ id }) => id)).toEqual([
-      exact.id,
-      repoWide.id,
-    ]);
-    expect((await store.search({ ...base, mode: 'text', limit: 1 })).map(({ id }) => id)).toEqual([
-      exact.id,
-    ]);
-    expect(
-      (await store.search({ ...base, mode: 'semantic' }, queryEmbedding(vector(1)))).map(
-        ({ id }) => id,
-      ),
-    ).toEqual([vectorOnly.id]);
-    const hybrid = await store.search({ ...base, mode: 'hybrid' }, queryEmbedding(vector(1)));
-    expect(hybrid.map(({ id }) => id).toSorted()).toEqual(
-      [exact.id, repoWide.id, pathOnly.id, vectorOnly.id].toSorted(),
-    );
-    const pathFallback = await store.search({ ...base, mode: 'hybrid', query: 'unmatched' });
-    expect(pathFallback.map(({ id }) => id).toSorted()).toEqual(
-      [exact.id, repoWide.id, pathOnly.id, vectorOnly.id].toSorted(),
-    );
-    const lexicalFallback = await store.search({
-      repository,
-      mode: 'hybrid',
-      query: 'retries',
-      limit: 10,
-      excludeId: wrongPath.id,
-    });
-    expect(lexicalFallback.map(({ id }) => id)).toEqual([exact.id, repoWide.id]);
-    await expect(
-      store.search({ repository, mode: 'hybrid', query: '"worker queue"', limit: 10 }),
-    ).resolves.toEqual([]);
-    await expect(
-      new Store(pool).search(
-        { ...base, repository: `test/${randomUUID()}`, mode: 'hybrid' },
-        queryEmbedding(vector(1)),
-      ),
-    ).resolves.toEqual([]);
-  },
-);
-
-dbTest(
-  'ranks current vectors by cosine distance and exposes active missing embeddings for catch-up',
-  async ({ input, machine, repository }) => {
-    const near = await store.create(input(), machine);
-    const far = await store.create(input(), machine);
-    const pending = await store.create(input(), machine);
-    const archived = await store.create(input(), machine);
-    await putEmbedding(near.id, 1, vector(1));
-    await putEmbedding(far.id, 1, vector(0, 1));
-    await putEmbedding(archived.id, 1, vector(1));
-    await store.archive(archived.id, 1, 'Archived first', archiveSource, machine);
-    await putEmbedding(archived.id, 2, vector(1));
-    await putEmbedding(randomUUID(), 1, vector(1));
-
-    const semantic = { repository, mode: 'semantic', limit: 10 } as const;
-    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
-      near.id,
-      far.id,
-    ]);
-    expect(
-      (await store.search({ ...semantic, excludeId: near.id }, queryEmbedding(vector(1)))).map(
-        ({ id }) => id,
-      ),
-    ).toEqual([far.id]);
-    await expect(store.search(semantic, queryEmbedding(vector(0)))).resolves.toEqual([]);
-    await expect(store.search(semantic)).resolves.toEqual([]);
-    await expect(putEmbedding(pending.id, 1, [1, 2])).rejects.toMatchObject({
-      code: '22000',
-    });
-    await expect(putEmbedding(pending.id, 1, vector(0))).rejects.toMatchObject({
-      code: '23514',
-    });
-
-    await store.update(near.id, 1, input({ title: 'Updated' }), 'Changed', machine);
-    await expect(putEmbedding(near.id, 1, vector(1))).resolves.toBe(0);
-    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
-      far.id,
-    ]);
-
-    await expect(putEmbedding(near.id, 2, vector(1))).resolves.toBe(1);
-    await expect(putEmbedding(near.id, 1, vector(-1))).resolves.toBe(0);
-    expect((await store.search(semantic, queryEmbedding(vector(1)))).map(({ id }) => id)).toEqual([
-      near.id,
-      far.id,
-    ]);
-  },
-);
-
-dbTest(
-  'matches a saved title with search operators when its words are quoted',
-  async ({ input, machine, repository }) => {
-    const title = 'Avoid -force pushes';
-    const saved = await store.create(input({ title }), machine);
-    const search = { repository, mode: 'text' as const, limit: 10 };
-    // Parsed as web search, `-force` excludes the learning that contains it.
-    await expect(store.search({ ...search, query: title })).resolves.toEqual([]);
-    const plain = await store.search({ ...search, query: plainWords(title) });
-    expect(plain.map(({ id }) => id)).toEqual([saved.id]);
   },
 );

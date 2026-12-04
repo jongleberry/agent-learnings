@@ -1,62 +1,89 @@
-WITH search_query AS (
-  SELECT websearch_to_tsquery('pg_catalog.english', $3) AS words,
-    cardinality($2::text[]) > 0 AS has_path_filter,
-    '%' || replace(replace(replace($3, '\', '\\'), '%', '\%'), '_', '\_') || '%' AS literal
-), signals AS (
-  SELECT learning.id, learning.repository, learning.paths, learning.title, learning.markdown, learning.source,
-    learning.version, learning.archived, learning.note, learning.machine, learning.updated_at,
-    $4 = 'exact' AND learning.title ILIKE search_query.literal AS title_hit,
+-- One page of a search. Every filter narrows the result; text and semantic search rank it.
+-- $1 repository, $2 paths (hierarchical) or NULL, $3 exactPaths or NULL, $4 contains (all must
+-- appear), $5 textSearch or NULL, $6 query vector or NULL, $7 its model, $8 archived,
+-- $9 excludeIds, $10 since or NULL, $11-$14 the cursor (score, specificity, time key, id) or NULL,
+-- $15 rows to return.
+--
+-- Ranked order: reciprocal rank fusion of the text and semantic positions, then the most specific
+-- matching scope, then the most recently saved, then id. With `since` the order is oldest first:
+-- the score and specificity are 0 and the time key is the negated save time.
+WITH request AS (
+  SELECT websearch_to_tsquery('pg_catalog.english', $5::text) AS words,
     ARRAY(
-      SELECT DISTINCT stored.path FROM unnest(learning.paths) AS stored(path)
-      WHERE EXISTS (
-        SELECT 1 FROM unnest($2::text[]) AS requested(path)
-        WHERE stored.path = requested.path
-          -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
-          OR (right(stored.path, 1) = '/' AND starts_with(requested.path, stored.path))
-          -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
-          OR (right(requested.path, 1) = '/' AND starts_with(stored.path, requested.path))
-      ) ORDER BY stored.path
+      SELECT '%' || replace(replace(replace(value, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+      FROM unnest($4::text[]) AS contained(value)
+    ) AS patterns
+), candidates AS (
+  SELECT learning.id, learning.updated_at, learning.search_document, learning.embedding,
+    learning.embedding_model,
+    ARRAY(
+      SELECT saved.scope FROM unnest(learning.paths) AS saved(scope)
+      WHERE ($2::text[] IS NOT NULL AND EXISTS (
+          SELECT 1 FROM unnest($2::text[]) AS requested(path)
+          -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text path scopes, not uuids
+          WHERE learning_scope_matches(saved.scope, requested.path)
+        ))
+        OR saved.scope = ANY($3::text[])
+      ORDER BY saved.scope
     ) AS matched_paths,
-    search_query.has_path_filter,
-    CASE WHEN $4 IN ('text', 'hybrid') AND learning.search_document @@ search_query.words
-      THEN ts_rank(learning.search_document, search_query.words) ELSE 0
-    END AS text_rank,
-    CASE WHEN $4 IN ('semantic', 'hybrid') THEN
-      NULLIF(
-        CASE WHEN learning.embedding_model = $8::text THEN learning.embedding <=> $7::vector(1536) END,
-        'NaN'::double precision
+    request.words
+  FROM learnings AS learning CROSS JOIN request
+  WHERE learning.repository = $1 AND learning.archived = $8
+    AND NOT learning.id = ANY($9::uuid[])
+    AND ($10::timestamptz IS NULL OR learning.updated_at >= $10::timestamptz)
+    AND ($5::text IS NULL OR learning.search_document @@ request.words)
+    AND NOT EXISTS (
+      SELECT 1 FROM unnest(request.patterns) AS contained(pattern)
+      WHERE NOT (
+        learning.title ILIKE contained.pattern OR learning.description ILIKE contained.pattern
+        OR learning.markdown ILIKE contained.pattern
       )
+    )
+), filtered AS (
+  SELECT id, updated_at, search_document, embedding, embedding_model, matched_paths, words
+  FROM candidates
+  -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text path scopes, not uuids
+  WHERE ($2::text[] IS NULL AND $3::text[] IS NULL) OR cardinality(matched_paths) > 0
+), signals AS (
+  SELECT id, updated_at, matched_paths,
+    CASE WHEN $5::text IS NOT NULL THEN ts_rank(search_document, words) END AS text_rank,
+    CASE WHEN $6::text IS NOT NULL AND embedding_model = $7::text
+      THEN NULLIF(embedding <=> $6::vector(1536), 'NaN'::double precision)
     END AS distance
-  FROM learnings AS learning CROSS JOIN search_query
-  WHERE learning.repository = $1 AND NOT learning.archived AND learning.id IS DISTINCT FROM $6::uuid
-    AND ($4 <> 'text' OR learning.search_document @@ search_query.words)
-    AND ($4 <> 'exact' OR learning.title ILIKE search_query.literal OR learning.markdown ILIKE search_query.literal)
-    AND ($4 <> 'semantic' OR (learning.embedding IS NOT NULL AND learning.embedding_model = $8::text))
-), eligible AS (
-  SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, updated_at, title_hit, matched_paths, text_rank, distance,
-    CASE WHEN has_path_filter THEN cardinality(matched_paths) ELSE NULL END AS path_rank
+  FROM filtered
+), positioned AS (
+  SELECT id, updated_at, matched_paths, distance,
+    CASE WHEN text_rank IS NOT NULL
+      THEN row_number() OVER (ORDER BY text_rank DESC, id DESC)
+    END AS text_position,
+    row_number() OVER (ORDER BY distance ASC NULLS LAST, id DESC) AS semantic_position
   FROM signals
-  -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text paths from unnest and CTE columns, not uuids
-  WHERE NOT has_path_filter OR cardinality(paths) = 0 OR cardinality(matched_paths) > 0
 ), ranked AS (
-  SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths,
-    CASE WHEN $4 = 'exact' THEN COALESCE(path_rank, 0) ELSE 0 END AS tie_rank,
-    CASE WHEN $4 = 'exact' THEN updated_at END AS tie_updated_at,
-    CASE $4
-      WHEN 'path' THEN path_rank
-      WHEN 'exact' THEN CASE WHEN title_hit THEN 2 ELSE 1 END
-      WHEN 'text' THEN NULLIF(text_rank, 0)
-      WHEN 'semantic' THEN 1 - distance
-      WHEN 'hybrid' THEN CASE
-        WHEN path_rank IS NOT NULL OR text_rank > 0 OR distance IS NOT NULL THEN
-          COALESCE(path_rank, 0) + text_rank + COALESCE(1 - distance / 2, 0)
-      END
-    END AS score
-  FROM eligible
-), matches AS (
-  SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths, score, tie_rank, tie_updated_at FROM ranked WHERE score IS NOT NULL
-  ORDER BY score DESC, tie_rank DESC, tie_updated_at DESC NULLS LAST, id DESC LIMIT $5
+  SELECT id, matched_paths,
+    CASE WHEN $10::timestamptz IS NOT NULL THEN 0::double precision ELSE
+      COALESCE(1.0::double precision / (60 + text_position), 0)
+      + CASE WHEN distance IS NOT NULL THEN 1.0::double precision / (60 + semantic_position) ELSE 0 END
+    END AS score,
+    CASE WHEN $10::timestamptz IS NOT NULL THEN 0 ELSE COALESCE((
+      SELECT max(char_length(learning_scope_prefix(matched.scope)))
+      FROM unnest(matched_paths) AS matched(scope)
+    ), 0) END AS specificity,
+    CASE WHEN $10::timestamptz IS NOT NULL THEN -extract(epoch FROM updated_at)
+      ELSE extract(epoch FROM updated_at)
+    END AS time_key
+  FROM positioned
+), page AS (
+  SELECT id, matched_paths, score, specificity, time_key FROM ranked
+  WHERE $14::uuid IS NULL
+    OR (score, specificity, time_key, id)
+      < ($11::double precision, $12::integer, $13::numeric, $14::uuid)
+  ORDER BY score DESC, specificity DESC, time_key DESC, id DESC
+  LIMIT $15
 )
-SELECT id, repository, paths, title, markdown, source, version, archived, note, machine, matched_paths AS "matchedPaths",
-  /* fragment:learning-links */ AS links, /* fragment:learning-usage */ AS usage
-FROM matches AS learning ORDER BY score DESC, tie_rank DESC, tie_updated_at DESC NULLS LAST, id DESC
+SELECT learning.id, learning.repository, learning.paths, learning.title, learning.description,
+  learning.version, learning.archived, to_json(learning.created_at) #>> '{}' AS "createdAt",
+  to_json(learning.updated_at) #>> '{}' AS "updatedAt", page.matched_paths AS "matchedPaths",
+  /* fragment:link-summaries */ AS links, /* fragment:learning-usage */ AS usage,
+  page.score, page.specificity, page.time_key::text AS "timeKey"
+FROM page JOIN learnings AS learning ON learning.id = page.id
+ORDER BY page.score DESC, page.specificity DESC, page.time_key DESC, page.id DESC

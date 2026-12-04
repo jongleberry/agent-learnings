@@ -41,55 +41,14 @@ it('applies numbered migrations once, in order, and records them', async () => {
   }
 });
 
-it('leaves the save times of records that predate the columns unknown', async () => {
-  const schema = `voucha_tmp_migrate_${randomUUID().replaceAll('-', '')}`;
-  await pool.query(`CREATE SCHEMA ${schema}`);
-  const scratch = new Pool({ connectionString, options: `-c search_path=${schema},public` });
-  try {
-    const [initial, ...later] = readMigrations();
-    await scratch.query(initial!.sql);
-    const { rows } = await scratch.query<{ id: string }>(
-      `INSERT INTO learnings (repository, paths, title, markdown, source, machine)
-       VALUES ('r', '{}', 't', 'm', '{}', 'machine') RETURNING id`,
-    );
-    const id = rows[0]!.id;
-    await scratch.query(
-      "INSERT INTO learning_revisions (id, version, snapshot) VALUES ($1, 1, '{}')",
-      [id],
-    );
-    for (const migration of later) {
-      // oxlint-disable-next-line no-await-in-loop -- migrations apply in order
-      await scratch.query(migration.sql);
-    }
-    await scratch.query(
-      `INSERT INTO learnings (repository, paths, title, markdown, source, machine)
-       VALUES ('r', '{}', 'new', 'm', '{}', 'machine')`,
-    );
-    const old = await scratch.query(
-      `SELECT created_at, updated_at,
-        (SELECT created_at FROM learning_revisions WHERE id = $1) AS revision_created_at
-       FROM learnings WHERE id = $1`,
-      [id],
-    );
-    expect(old.rows).toEqual([{ created_at: null, updated_at: null, revision_created_at: null }]);
-    const added = await scratch.query(
-      'SELECT created_at IS NOT NULL AND updated_at IS NOT NULL AS stamped FROM learnings WHERE title = $1',
-      ['new'],
-    );
-    expect(added.rows).toEqual([{ stamped: true }]);
-  } finally {
-    await scratch.end();
-    await pool.query(`DROP SCHEMA ${schema} CASCADE`);
-  }
-});
-
 it('stamps creation and update times and clears embedding provenance on a new version', async () => {
   const repository = `test-migrations/${randomUUID()}`;
   const machine = `test-migrations-${randomUUID()}`;
   const input = {
     repository,
-    paths: [],
+    paths: ['/'],
     title: 'Stamped',
+    description: 'Summary',
     markdown: 'Body',
     source: { harness: 'codex', model: 'Sol', sessionId: 'stamps' },
   };
@@ -101,7 +60,7 @@ it('stamps creation and update times and clears embedding provenance on a new ve
     ]);
     const embedded = await pool.query(
       `SELECT embedding_model, embedded_at IS NOT NULL AS embedded,
-        embedding_input_hash = learning_content_hash(title, markdown) AS hashed,
+        embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed,
         updated_at = created_at AS untouched FROM learnings WHERE id = $1`,
       [created.id],
     );

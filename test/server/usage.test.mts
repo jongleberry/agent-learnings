@@ -14,7 +14,17 @@ const source = { harness: 'codex', model: 'Sol', sessionId: 'usage' };
 const never = { searchHits: 0, reads: 0, lastUsedAt: null };
 
 const create = (title: string) =>
-  store.create({ repository, paths: [], title, markdown: `${title} body`, source }, machine);
+  store.create(
+    {
+      repository,
+      paths: ['/'],
+      title,
+      description: `${title} summary`,
+      markdown: `${title} body`,
+      source,
+    },
+    machine,
+  );
 const today = async () =>
   (
     await pool.query<{ day: string }>(
@@ -97,18 +107,20 @@ it('returns usage on search results, revisions, and archived learnings', async (
   const learning = await create('Findable');
   await store.recordUsage('search', [learning.id]);
 
-  const results = await store.search({
-    repository,
-    mode: 'text',
-    query: 'Findable',
-    limit: 10,
-  });
+  const { results } = await store.search({ repository, textSearch: 'Findable' });
   expect(results.map(({ usage }) => usage.searchHits)).toEqual([1]);
 
   const revised = await store.update(
     learning.id,
     1,
-    { repository, paths: [], title: 'Findable', markdown: 'changed', source },
+    {
+      repository,
+      paths: ['/'],
+      title: 'Findable',
+      description: 'Findable summary',
+      markdown: 'changed',
+      source,
+    },
     'Edit',
     machine,
   );

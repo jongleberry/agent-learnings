@@ -7,15 +7,16 @@ import {
   idSchema,
   learningInputSchema,
   linkSchema,
-  searchQuery,
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
-import type { Learning } from '../shared/contracts.mjs';
+import type { Learning, LearningSummary } from '../shared/contracts.mjs';
 import { parseBody, requireLearning } from './api-support.mjs';
 import type { ApiEnv } from './api-support.mjs';
-import { describeError, tryEmbed } from './embeddings.mjs';
-import { plainWords } from './search-words.mjs';
+import { describeError } from './embeddings.mjs';
+import { checkLimits, defaultLearningLimits } from './learning-limits.mjs';
+import type { LearningLimits } from './learning-limits.mjs';
+import { searchPage, similarLearnings } from './search-page.mjs';
 import type { Embed } from './embeddings.mjs';
 import type { Store } from './store.mjs';
 
@@ -37,9 +38,14 @@ export interface ApiOptions {
   embed?: Embed | undefined;
   /** Queues the embedding of one saved learning version; without it, nothing is indexed. */
   enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
+  /** Title and description caps; the defaults apply when omitted. */
+  limits?: LearningLimits | undefined;
 }
 
-export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {
+export function createApi(
+  store: Persistence,
+  { embed, enqueueEmbed, limits = defaultLearningLimits }: ApiOptions = {},
+) {
   /**
    * Hands the saved version to the embedding worker. The write is already committed, so a queue
    * failure is logged and left to the worker's sweep instead of failing the request.
@@ -60,7 +66,7 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
    * Counts the learnings a request returned, in one statement. The read is already served, so a
    * counting failure is logged instead of failing it.
    */
-  async function recordUsage(kind: 'search' | 'read', learnings: Learning[]) {
+  async function recordUsage(kind: 'search' | 'read', learnings: (Learning | LearningSummary)[]) {
     if (learnings.length === 0) return;
     try {
       await store.recordUsage(
@@ -110,18 +116,11 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
 
   app.post('/v1/learnings', async (context) => {
     const input = await parseBody(context, learningInputSchema);
+    checkLimits(input, limits);
     const learning = await store.create(input, context.get('machine'));
     await requestIndexing(learning);
     try {
-      // Suggestions are keyword-only: the request path never waits on an embedding. The worker
-      // embeds the saved version asynchronously; search is the only synchronous embedding call.
-      const similar = await store.search({
-        repository: learning.repository,
-        query: plainWords(learning.title),
-        mode: 'text',
-        limit: 5,
-        excludeId: learning.id,
-      });
+      const similar = await similarLearnings(store, learning);
       return context.json(
         { learning, similar, similarity: 'keyword-only', indexing: 'pending' },
         201,
@@ -147,6 +146,7 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
   app.patch('/v1/learnings/:id', async (context) => {
     const id = idSchema.parse(context.req.param('id'));
     const { version, note, ...input } = await parseBody(context, updateSchema);
+    checkLimits(input, limits);
     const learning = await store.update(id, version, input, note, context.get('machine'));
     if (!learning)
       throw new HTTPException(409, {
@@ -184,24 +184,9 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
     return context.json({ linked }, 201);
   });
   app.post('/v1/search', async (context) => {
-    const parsed = await parseBody(context, searchSchema);
-    const input =
-      parsed.query === undefined
-        ? parsed
-        : { ...parsed, query: searchQuery(parsed.mode, parsed.query) };
-    if (input.mode === 'path' || input.mode === 'text' || input.mode === 'exact') {
-      const results = await store.search(input);
-      await recordUsage('search', results);
-      return context.json({ results, mode: input.mode });
-    }
-    const query = await tryEmbed(embed, input.query!);
-    if (!query && input.mode === 'semantic') {
-      throw new HTTPException(503, { message: 'Semantic search is unavailable' });
-    }
-    const mode = query ? input.mode : 'text';
-    const results = await store.search({ ...input, mode }, query);
-    await recordUsage('search', results);
-    return context.json({ results, mode }, 200);
+    const response = await searchPage(store, embed, await parseBody(context, searchSchema));
+    await recordUsage('search', response.results);
+    return context.json(response);
   });
   return app;
 }

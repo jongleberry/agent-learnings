@@ -40,8 +40,9 @@ async function create(title: string) {
   return store.create(
     {
       repository,
-      paths: [],
+      paths: ['/'],
       title,
+      description: `${title} summary`,
       markdown: `${title} body`,
       source: { harness: 'codex', model: 'Sol', sessionId: 'failures' },
     },
@@ -155,7 +156,9 @@ it('saves each request before sending the next, so a later failure costs no repe
 
   provider.embed.mockClear();
   await embedVersions(small, versions);
-  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([['Second\nSecond body']]);
+  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([
+    ['Second\nSecond summary\nSecond body'],
+  ]);
 });
 
 it('sends only unfinished inputs when a job retries after a partial write', async () => {
@@ -168,7 +171,9 @@ it('sends only unfinished inputs when a job retries after a partial write', asyn
     { id: pending.id, version: 1 },
   ]);
 
-  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([['Pending\nPending body']]);
+  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([
+    ['Pending\nPending summary\nPending body'],
+  ]);
   expect(await embeddedIds()).toEqual([done.id, pending.id].toSorted());
 });
 
@@ -206,12 +211,7 @@ it('compares semantic distance only with vectors made by the query model', async
   ]);
   const query = { embedding: vector(1), model };
 
-  const semantic = await store.search({ repository, mode: 'semantic', limit: 10 }, query);
-  expect(semantic.map(({ id }) => id)).toEqual([current.id]);
-  // Keyword scoring still finds the learning whose vector another model made.
-  const hybrid = await store.search(
-    { repository, mode: 'hybrid', query: 'shared keyword', limit: 10 },
-    query,
-  );
-  expect(hybrid.map(({ id }) => id)).toEqual([current.id, older.id]);
+  // Only the current model's vector ranks; the other learning is kept, ranked below it.
+  const semantic = await store.search({ repository, semanticSearch: 'shared' }, query);
+  expect(semantic.results.map(({ id }) => id)).toEqual([current.id, older.id]);
 });

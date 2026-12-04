@@ -34,6 +34,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Must match the worker's, or semantic search finds none of its vectors.
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      LEARNING_TITLE_MAX_CHARACTERS: ${LEARNING_TITLE_MAX_CHARACTERS:-100}
+      LEARNING_DESCRIPTION_MAX_CHARACTERS: ${LEARNING_DESCRIPTION_MAX_CHARACTERS:-500}
       HOST: 0.0.0.0
       PORT: 8787
     depends_on:

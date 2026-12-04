@@ -8,38 +8,37 @@ Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARN
 
 All successful tools return the HTTP response body under `structuredContent.result` and include a JSON text copy in `content`. Tool failures set `isError: true` and provide text. MCP clients may add a namespace to the tool names shown here.
 
-| Tool      | Arguments                                                                  | Result under `structuredContent.result`     |
-| --------- | -------------------------------------------------------------------------- | ------------------------------------------- |
-| `search`  | `{input: {repository, mode, paths?, query?, limit?, excludeId?}}`          | `{results, mode}`                           |
-| `get`     | `{id}`                                                                     | Current learning                            |
-| `history` | `{id}`                                                                     | Array of revisions, oldest first            |
-| `add`     | `{input: {repository, paths, title, markdown, source}}`                    | `{learning, similar, similarity, indexing}` |
-| `update`  | `{id, input: {repository, paths, title, markdown, source, version, note}}` | Revised learning with `indexing`            |
-| `archive` | `{id, input: {version, note, source, relatedId?}}`                         | Archived learning                           |
-| `link`    | `{id, input: {targetId, reason, source}}`                                  | `{linked: true}`                            |
+| Tool      | Arguments                                                                                                                              | Result under `structuredContent.result`     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `search`  | `{input: {repository, paths?, exactPaths?, contains?, textSearch?, semanticSearch?, archived?, excludeIds?, since?, cursor?, limit?}}` | `{results, nextCursor, ranking}`            |
+| `get`     | `{id}`                                                                                                                                 | Current learning                            |
+| `history` | `{id}`                                                                                                                                 | Array of revisions, oldest first            |
+| `add`     | `{input: {repository, paths, title, description, markdown, source}}`                                                                   | `{learning, similar, similarity, indexing}` |
+| `update`  | `{id, input: {repository, paths, title, description, markdown, source, version, note}}`                                                | Revised learning with `indexing`            |
+| `archive` | `{id, input: {version, note, source, relatedId?}}`                                                                                     | Archived learning                           |
+| `link`    | `{id, input: {targetId, reason, source}}`                                                                                              | `{linked: true}`                            |
 
-Every learning an MCP tool returns includes `usage: {searchHits, reads, lastUsedAt}`. The `search` tool counts the learnings it returns and `get` counts a read; the `similar` list from `add`, `history`, and writes do not count. See [usage](api.md#usage).
+Every learning or search result an MCP tool returns includes `usage: {searchHits, reads, lastUsedAt}`. The `search` tool counts the learnings it returns and `get` counts a read; the `similar` list from `add`, `history`, and writes do not count. See [usage](api.md#usage).
 
 The [HTTP reference](api.md) defines each input and the search and versioning behavior. The `input` wrapper belongs to MCP. The underlying HTTP endpoint and CLI take the object directly.
 
 ## Search a diff
 
-Call `search` with repo-relative paths from the diff. Include both sides of a rename when either could have a saved lesson.
+Call `search` with the changed paths. A path without a leading `/` is read from the repository root, so paths from `git diff --name-only` work as they are. Include both sides of a rename when either could have a saved lesson.
 
 ```json
 {
   "input": {
     "repository": "example/payments",
-    "paths": ["src/payments/retry.ts", "test/payments/retry.test.ts"],
-    "mode": "path",
+    "paths": ["/src/payments/retry.ts", "/test/payments/retry.test.ts"],
     "limit": 50
   }
 }
 ```
 
-`limit` defaults to 10 and accepts at most 50, and search has no pagination. A search that returns `limit` results may be incomplete: split its paths into smaller searches. Each request also accepts at most 500 paths and a 128 KiB body.
+Results carry each learning's `description`, not its Markdown: `get` the ones that apply. `limit` defaults to 10 and accepts at most 50. When `nextCursor` is not `null`, more learnings match; prefer narrowing the search (a `textSearch`, a `contains`, fewer paths) over paging, and pass `nextCursor` as `cursor` with the same filters when you need the next page. Each request accepts at most 500 paths and a 128 KiB body.
 
-When planning with approximate paths, use directory strings with a trailing `/`. Use `hybrid` with a task description to rank topical matches, and `exact` (at least 3 characters) for verbatim error text, identifiers, flags, and file names that `text` would stem or split, and check the returned `mode` so a keyword fallback does not look like a semantic search.
+When planning with approximate paths, use folders with a trailing `/`. Add `semanticSearch` with a task description to rank topical matches by meaning, `textSearch` to require words, and `contains` (at least 3 characters each) for verbatim error text, identifiers, flags, and file names that full-text search would stem or split. Check the returned `ranking`: without `semantic` in it, the order does not reflect meaning.
 
 ## Archive a duplicate
 
@@ -62,6 +61,6 @@ Read both learnings and use the current version of the one you are retiring. The
 }
 ```
 
-If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths. `indexing: "pending"` on `add` and `update` means the saved version still needs a vector. The learning is found by path and keyword search at once, and by semantic search once a running embedding worker has embedded it. Without a configured worker it stays pending.
+If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: search with `since` set to just before the call, or with `contains` holding a distinctive phrase from the title, and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths. `indexing: "pending"` on `add` and `update` means the saved version still needs a vector. Every filter finds the learning at once, and `semanticSearch` ranks it once a running embedding worker has embedded it. Without a configured worker it stays pending.
 
 For when to search, create, revise, link, or archive, see the [`using-learnings`](../plugins/codex/skills/using-learnings/SKILL.md) and [`writing-learnings`](../plugins/codex/skills/writing-learnings/SKILL.md) plugin skills.

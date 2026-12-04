@@ -8,9 +8,8 @@ MCP tool names may carry a client prefix. Successful results are under `structur
 {
   "input": {
     "repository": "example/payments",
-    "mode": "hybrid",
-    "query": "retry payments after the provider times out",
-    "paths": ["src/payments/"]
+    "semanticSearch": "retry payments after the provider times out",
+    "paths": ["/src/payments/"]
   }
 }
 ```
@@ -21,32 +20,40 @@ Omit `paths` in a follow-up call for broader results. Read a candidate in full w
 
 ```json
 {
-  "input": { "repository": "example/payments", "mode": "text", "query": "idempotency key" }
+  "input": { "repository": "example/payments", "contains": ["idempotency_key_mismatch"] }
 }
 ```
+
+Use `textSearch` instead when you have words rather than verbatim text, for example `"idempotency key retry"`.
 
 ## Review a diff
 
 ```sh
-agent-learnings search '{"repository":"example/payments","mode":"path","limit":50}' --changed --base origin/main
+agent-learnings search '{"repository":"example/payments","limit":50}' --changed --base origin/main
 ```
 
 Use the PR's real base ref. `--changed` without `--base` compares tracked working changes to `HEAD`.
 
-Search has no pagination, and a request takes at most 500 paths and 128 KiB. For a large diff:
-
-1. Pass the file list explicitly in batches with `limit: 50`, and omit `--changed`.
-2. Split a batch again if it returns HTTP 413 or exactly 50 results.
-3. If one path still returns 50 results, report that coverage is incomplete.
-4. Deduplicate the results by `id`.
+A request takes at most 500 paths and 128 KiB. For a larger diff, pass the file list explicitly in batches, omit `--changed`, and deduplicate the results by `id`. Split a batch again if it returns HTTP 413.
 
 ```json
 {
   "input": {
     "repository": "example/payments",
-    "mode": "path",
-    "paths": ["src/payments/retry.ts", "test/payments/retry.test.ts"],
+    "paths": ["/src/payments/retry.ts", "/test/payments/retry.test.ts"],
     "limit": 50
   }
+}
+```
+
+When `nextCursor` is not `null`, pass it as `cursor` with the same filters for the next page. Report it if you stop before the last page.
+
+## What changed
+
+To pick up learnings saved since you last looked, search with `since` (an ISO 8601 time) and follow `nextCursor`; results come oldest first.
+
+```json
+{
+  "input": { "repository": "example/payments", "since": "2026-12-01T00:00:00Z", "limit": 50 }
 }
 ```
