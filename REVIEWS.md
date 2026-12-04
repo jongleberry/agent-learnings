@@ -1,13 +1,13 @@
 # Review scope
 
-Agent Learnings is a local development tool. One owner runs it on their own machines, against a local PostgreSQL and Valkey, for their own coding agents. It has not launched and has no other users. Review it for that deployment.
+Agent Learnings is a local development tool. One owner runs it on their own machines, against its local services, for their own coding agents. It has not launched and has no other users. Review it for that deployment.
 
 ## Flag
 
 - Bugs: wrong results, crashes, data loss or corruption, and races that a single local deployment can hit.
 - Secrets or private data written to a learning, a log, a tool argument, or anything sent to OpenAI.
 - Spend: calls to OpenAI that repeat, cannot be stopped, or bill twice.
-- Tests that cannot fail, and gaps in the 100% coverage gate.
+- Tests that cannot fail, and gaps in the per-file coverage gate (threshold in `vitest.config.mts`).
 - Docs and skills that tell an agent or the owner to do the wrong thing.
 
 ## Do not flag
