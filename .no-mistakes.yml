@@ -15,6 +15,8 @@ rules:
   - rule: postgres-explicit-columns
     scope: repository
     options:
+      # Every table, however narrow: a star read changes shape when a migration adds a column.
+      maxColumns: 0
       executorNames: []
       sqlInclude: ['server/sql/*.sql']
       exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
@@ -42,6 +44,8 @@ rules:
   - rule: postgres-sql-statement-policy
     scope: repository
     options:
+      # Schema changes belong in migrations.
+      bannedStatements: [ddl]
       sqlInclude: ['server/sql/*.sql']
       exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
 
