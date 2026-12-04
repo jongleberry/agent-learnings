@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-12-04: trigger wording and three cases, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
+- Skills: `using-learnings` now triggers when the agent is about to write a plan, edit code, or review a diff or PR, or hits a confusing test, build, or CI failure. It says to load alongside planning, debugging, or review skills, and ends with a "Before your final summary" step that points to `writing-learnings`. `writing-learnings` now triggers when the agent is about to write its final summary or handoff and the work hit a surprise. Every `trigger-*` case may move, so none is comparable with an earlier entry; none has one yet.
+- Added `trigger-record-at-summary`: asked only for a summary after a misleading CI error, the agent must load `writing-learnings`.
+- Added `trigger-with-planning-skill`: the planning prompt of `trigger-plan`, with a stand-in `planning` skill loaded through the case's `plugins:` entry (`fixtures/planning-plugin`). `competing-skill-fired` checks that the fixture loads; if it fails, the fixture or the runner is wrong, not the skill. Whether the baseline arm also loads the fixture plugin is unconfirmed: check it in the pilot.
+- Added `behavior-no-routine-record`: after a routine rename that passed first time, the agent must not call `add`. Loading `writing-learnings` and declining passes, since the new trigger loads it before every summary.
+- Pilot each new case with `--runs 1` before measuring.
+
 ## 2026-12-04: filter-based search, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.

@@ -1,6 +1,6 @@
 ---
 name: using-learnings
-description: Use when asked to look up a saved repository learning or gotcha, when you plan, implement, fix, or review a change in a repository, or when you hit a confusing error or surprising behavior. Searches Agent Learnings, the gotchas other agents saved for this repo's files, before you write the plan or code.
+description: Use when you are about to write a plan, edit code, or review a diff or PR in a repository, or when a test, build, or CI step fails with a confusing error. Searches Agent Learnings for gotchas other agents saved for the files involved. Load it alongside planning, debugging, or review skills. Not for general questions.
 ---
 
 # Using learnings
@@ -32,4 +32,6 @@ Skip it when there is no repository context, such as a general question, or a on
 
 See [search and tool examples](references/tool-examples.md) for argument shapes, the CLI `--changed` form, and large diffs.
 
-When a task ends and you learned something the code does not show, use `writing-learnings`.
+## Before your final summary
+
+Before you write the summary or handoff, ask: did something cost real time that the code does not show, such as an error whose cause differed from its message, or a command that took several tries? If yes, load `writing-learnings` and record it. If no, record nothing.

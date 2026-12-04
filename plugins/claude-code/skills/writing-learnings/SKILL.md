@@ -1,13 +1,13 @@
 ---
 name: writing-learnings
-description: Use when a task is ending and something cost real time that the next agent would hit again, such as a misleading error, a surprising failure cause, a tool quirk, or a hidden location, or when asked to save, correct, link, or archive a learning in Agent Learnings.
+description: Use when you are about to write your final summary or handoff and the work hit a surprise the code does not show, such as an error whose real cause differed from its message, a command or flag that took several tries, a tool quirk, or a hidden location, and when asked to save, correct, link, or archive a learning in Agent Learnings.
 ---
 
 # Writing learnings
 
 Read every applicable `AGENTS.md` first. Repository-local policy overrides these defaults.
 
-At the end of a task, ask: did I learn something the code does not show, that cost me real time, and that the next agent would hit again? If yes, write one learning. If no, write nothing. Do not write mid-task or from a guess; wait until the cause is verified.
+Before your final summary or handoff, ask: did I learn something the code does not show, that cost me real time, and that the next agent would hit again? If yes, write one learning. If no, write nothing. Do not write mid-task or from a guess; wait until the cause is verified.
 
 ## Write a learning for
 
