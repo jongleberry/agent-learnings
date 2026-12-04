@@ -4,11 +4,10 @@ import { Queue, Worker } from 'glide-mq';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { embeddingConfigSchema } from '../../server/embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl } from '../../server/embedding-queues.mjs';
-import { EmbeddingStore } from '../../server/embedding-store.mjs';
 import { startEmbeddingWorker } from '../../server/embedding-worker.mjs';
 import type { EmbeddingWorker } from '../../server/embedding-worker.mjs';
 import { ProviderError } from '../../server/embeddings.mjs';
-import type { BatchLine, EmbeddingProvider } from '../../server/embeddings.mjs';
+import type { EmbeddingProvider } from '../../server/embeddings.mjs';
 import { Store } from '../../server/store.mjs';
 import { ScopedEmbeddingStore } from './scoped-embedding-store.mjs';
 
@@ -26,27 +25,17 @@ const repository = `test-worker/${randomUUID()}`;
 const machine = `test-worker-${randomUUID()}`;
 const vector = (first: number) => Array.from({ length: 1536 }, (_, index) => (index ? 0 : first));
 
-const batchFiles = new Map<string, BatchLine[]>();
-const batchOutcomes = new Map<string, Awaited<ReturnType<EmbeddingProvider['getBatch']>>>();
 const provider = {
   model,
   embed: vi.fn<EmbeddingProvider['embed']>(),
-  submitBatch: vi.fn<EmbeddingProvider['submitBatch']>(),
-  getBatch: vi.fn<EmbeddingProvider['getBatch']>(
-    async (id) => batchOutcomes.get(id) ?? { state: 'pending' },
-  ),
-  readBatchFile: vi.fn<EmbeddingProvider['readBatchFile']>(async function* (id) {
-    yield* batchFiles.get(id) ?? [];
-  }),
-  cancelBatch: vi.fn<EmbeddingProvider['cancelBatch']>().mockResolvedValue(undefined),
 } satisfies EmbeddingProvider;
 const config = embeddingConfigSchema.parse({
   VALKEY_URL: valkeyUrl,
   EMBEDDING_MODEL: model,
   EMBEDDING_REQUEST_SIZE: '8',
 });
-// Intervals below the schema minimum let the repeating jobs run within a test.
-const fastConfig = { ...config, sweepIntervalMs: 300, batchPollIntervalMs: 300 };
+// An interval below the schema minimum lets the repeating sweep run within a test.
+const fastConfig = { ...config, sweepIntervalMs: 300 };
 
 let worker: EmbeddingWorker | undefined;
 let producer: EmbeddingQueues | undefined;
@@ -58,8 +47,8 @@ async function start() {
   worker = await startEmbeddingWorker({
     connection,
     prefix,
-    // Sweeps and batch maintenance see only this file's fixtures, never another file's.
-    store: new ScopedEmbeddingStore(pool, repository, model),
+    // Sweeps see only this file's fixtures, never another file's.
+    store: new ScopedEmbeddingStore(pool, repository),
     provider,
     config: fastConfig,
   });
@@ -98,11 +87,7 @@ afterEach(async () => {
   producer = undefined;
   vi.restoreAllMocks();
   provider.embed.mockReset();
-  provider.submitBatch.mockReset();
-  batchOutcomes.clear();
-  batchFiles.clear();
   await pool.query('DELETE FROM learnings WHERE repository = $1', [repository]);
-  await pool.query('DELETE FROM embedding_batches WHERE model = $1', [model]);
 });
 
 afterAll(async () => {
@@ -111,12 +96,21 @@ afterAll(async () => {
 
 it('embeds queued learning versions in combined provider requests and skips stale ones', async () => {
   provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
-  const queues = await start();
   const current = await Promise.all(['One', 'Two', 'Three'].map(create));
   const stale = await create('Stale');
   await store.update(stale.id, 1, { ...stale, title: 'Stale edited' }, 'Edit', machine);
-
+  // Queued before the consumer starts, so its first fetch takes them together.
+  const prefix = `test-${randomUUID()}`;
+  const queues = new EmbeddingQueues(connectionFromUrl(valkeyUrl), prefix);
+  producer = queues;
   await queues.enqueueEmbeds([...current, stale].map(({ id }) => ({ id, version: 1 })));
+  worker = await startEmbeddingWorker({
+    connection: connectionFromUrl(valkeyUrl),
+    prefix,
+    store: new ScopedEmbeddingStore(pool, repository),
+    provider,
+    config: fastConfig,
+  });
 
   await vi.waitFor(
     async () => {
@@ -135,6 +129,8 @@ it('embeds queued learning versions in combined provider requests and skips stal
   expect(inputs.filter((text) => !text.startsWith('Stale edited')).toSorted()).toEqual(
     current.map(({ title, markdown }) => `${title}\n${markdown}`).toSorted(),
   );
+  // Jobs are combined: at least one request carried more than one learning.
+  expect(provider.embed.mock.calls.some(([texts]) => texts.length > 1)).toBe(true);
 });
 
 it('logs a provider failure with its status and fails a request the provider refuses without retrying', async () => {
@@ -160,31 +156,29 @@ it('logs a provider failure with its status and fails a request the provider ref
   expect(await embeddedModel(learning.id)).toBeNull();
 });
 
-it('finds learnings that were never queued, submits reserved batches, and collects their results', async () => {
+it('finds and embeds learnings that were never queued', async () => {
   provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
-  provider.submitBatch.mockResolvedValue(`${model}-provider`);
   const swept = await create('Swept');
-  const batched = await create('Batched');
-  const batchId = await new EmbeddingStore(pool).reserveBatch(model, [
-    { id: batched.id, version: 1 },
-  ]);
   await start();
-  await producer!.enqueueBatchSubmit(batchId);
-
   await vi.waitFor(async () => expect(await embeddedModel(swept.id)).toBe(model), {
     timeout: 10_000,
   });
-  await vi.waitFor(() => expect(provider.submitBatch).toHaveBeenCalledOnce(), { timeout: 10_000 });
+});
 
-  batchFiles.set('out', [{ customId: `${batched.id}:1`, embedding: vector(1) }]);
-  batchOutcomes.set(`${model}-provider`, {
-    state: 'completed',
-    outputFileId: 'out',
-    errorFileId: undefined,
-  });
-  await vi.waitFor(async () => expect(await embeddedModel(batched.id)).toBe(model), {
-    timeout: 10_000,
-  });
+it('stores only sanitized errors in the queue, never a message that could echo a credential', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // Node can put a malformed header value, such as the API key, in its validation message.
+  provider.embed.mockRejectedValue(new TypeError('Invalid header value: Bearer sk-fixture-secret'));
+  const queues = await start();
+  const failed = vi.fn();
+  worker!.consumers.embed.on('failed', (_job: unknown, error: Error) => failed(error.message));
+  const learning = await create('Leaky');
+  await queues.enqueueEmbeds([{ id: learning.id, version: 1 }]);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 10_000 });
+  for (const [message] of failed.mock.calls) {
+    expect(message).not.toContain('sk-fixture-secret');
+    expect(message).toContain('TypeError');
+  }
 });
 
 it('logs consumer errors instead of crashing the process', async () => {
@@ -204,24 +198,17 @@ it('logs consumer errors instead of crashing the process', async () => {
 
 it('logs a failing maintenance job and keeps running', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
-  provider.submitBatch.mockRejectedValue(new ProviderError('unavailable', 503));
-  const learning = await create('Unsubmitted');
-  const batchId = await new EmbeddingStore(pool).reserveBatch(model, [
-    { id: learning.id, version: 1 },
-  ]);
+  vi.spyOn(ScopedEmbeddingStore.prototype, 'sweepPage').mockRejectedValue(
+    new TypeError('database unavailable'),
+  );
   await start();
-  await producer!.enqueueBatchSubmit(batchId);
-
   await vi.waitFor(
     () =>
       expect(log).toHaveBeenCalledWith('Agent Learnings embedding job failed', {
         queue: 'agent-learnings-embedding-maintenance',
-        job: 'batch-submit',
+        job: 'sweep',
         attempt: 0,
-        name: 'ProviderError',
-        status: 503,
-        requestId: undefined,
+        name: 'TypeError',
       }),
     { timeout: 10_000 },
   );
@@ -230,36 +217,19 @@ it('logs a failing maintenance job and keeps running', async () => {
 it('writes missing recurring schedules back while the worker runs, after Valkey loses its state', async () => {
   provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
   const queues = await start();
-  const schedulers = () =>
-    Promise.all(['sweep', 'batch-poll'].map((name) => queues.maintenance.getJobScheduler(name)));
-  await vi.waitFor(async () => expect((await schedulers()).every(Boolean)).toBe(true));
+  const scheduled = async () => Boolean(await queues.maintenance.getJobScheduler('sweep'));
+  await vi.waitFor(async () => expect(await scheduled()).toBe(true));
 
   // A flush removes every schedule definition; the worker process keeps running.
-  await Promise.all(
-    ['sweep', 'batch-poll'].map((name) => queues.maintenance.removeJobScheduler(name)),
-  );
-  // No check that both are gone: the reconciler can restore them before a read.
+  await queues.maintenance.removeJobScheduler('sweep');
+  // No check that it is gone: the reconciler can restore it before a read.
   const learning = await create('After the flush');
-  const batched = await create('Batched after the flush');
-  const batchId = await new EmbeddingStore(pool).reserveBatch(model, [
-    { id: batched.id, version: 1 },
-  ]);
-  await new EmbeddingStore(pool).markSubmitted(batchId, `${model}-flushed`);
-  batchFiles.set('out', [{ customId: `${batched.id}:1`, embedding: vector(1) }]);
-  batchOutcomes.set(`${model}-flushed`, {
-    state: 'completed',
-    outputFileId: 'out',
-    errorFileId: undefined,
-  });
 
-  // The sweep embeds the new learning and the poll collects the submitted batch again.
+  // The restored sweep embeds the new learning.
   await vi.waitFor(async () => expect(await embeddedModel(learning.id)).toBe(model), {
     timeout: 10_000,
   });
-  await vi.waitFor(async () => expect(await embeddedModel(batched.id)).toBe(model), {
-    timeout: 10_000,
-  });
-  expect((await schedulers()).every(Boolean)).toBe(true);
+  expect(await scheduled()).toBe(true);
 });
 
 it('closes the consumers and queues when a schedule cannot be written at startup', async () => {

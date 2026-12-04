@@ -24,37 +24,10 @@ export class ProviderError extends Error {
   }
 }
 
-export interface BatchRequest {
-  customId: string;
-  text: string;
-}
-
-/**
- * One line of a batch output or error file. A line without a vector is a failed input;
- * `permanent` marks the provider rejecting the input itself, which no retry fixes.
- */
-export type BatchLine =
-  | { customId: string; embedding: number[] }
-  | { customId: string; permanent: boolean };
-
-type BatchOutcome =
-  | { state: 'pending' }
-  | { state: 'failed'; reason: string }
-  | { state: 'completed'; outputFileId: string | undefined; errorFileId: string | undefined };
-
 export interface EmbeddingProvider {
   readonly model: string;
   /** Embeds every input in one request; the vectors come back in input order. */
   embed(inputs: string[], timeoutMs: number): Promise<number[][]>;
-  /**
-   * Submits one Batch API job. `submissionId` is stable across retries: when the provider already
-   * accepted a batch for it, that batch's id is returned instead of creating another.
-   */
-  submitBatch(requests: BatchRequest[], submissionId: string): Promise<string>;
-  getBatch(batchId: string): Promise<BatchOutcome>;
-  /** Streams the lines of a batch output or error file without holding the file in memory. */
-  readBatchFile(fileId: string): AsyncIterable<BatchLine>;
-  cancelBatch(batchId: string): Promise<void>;
 }
 
 /** A query vector and the model that made it; only stored vectors of that model are compared. */

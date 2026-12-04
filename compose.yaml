@@ -50,7 +50,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://agent_learnings:${POSTGRES_PASSWORD:-agent_learnings}@db:5432/agent_learnings}
       VALKEY_URL: redis://valkey:6379
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      EMBEDDING_BATCH_API: ${EMBEDDING_BATCH_API:-on}
+      EMBEDDING_REQUESTS_PER_MINUTE: ${EMBEDDING_REQUESTS_PER_MINUTE:-500}
+      EMBEDDING_TOKENS_PER_MINUTE: ${EMBEDDING_TOKENS_PER_MINUTE:-500000}
     depends_on:
       db:
         condition: service_healthy

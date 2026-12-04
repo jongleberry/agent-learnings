@@ -19,9 +19,7 @@ export const sweepJobSchema = z.object({
   run: z.string().optional(),
   after: z.string().nullish(),
 });
-export const batchJobSchema = z.object({ batchId: z.string() });
 export type SweepJob = z.infer<typeof sweepJobSchema>;
-export type BatchJob = z.infer<typeof batchJobSchema>;
 
 /** Valkey connection settings from a redis://, rediss://, valkey:// or valkeys:// URL. */
 export function connectionFromUrl(value: string): ConnectionOptions {
@@ -45,7 +43,8 @@ function embedJobId({ id, version }: LearningVersion): string {
 // unfinished work from the learnings table.
 const retention = { removeOnComplete: true, removeOnFail: true, priority: 0 } as const;
 
-// The embed queue is dedicated and batch-consumed, so limits live on its worker (concurrency and limiter).
+// The embed queue is dedicated and consumed in groups; the worker's concurrency and its rate
+// limiter (server/rate-limiter.mts) pace the requests.
 const embedJobOptions = (learning: LearningVersion): JobOptions => ({
   ...retention,
   jobId: embedJobId(learning),
@@ -53,11 +52,8 @@ const embedJobOptions = (learning: LearningVersion): JobOptions => ({
   backoff: { type: 'exponential', delay: 5000, jitter: 0.2 },
 });
 
-/** Maintenance jobs run one at a time per kind; a repeat only repeats idempotent work. */
-export const maintenanceJobOptions = (
-  kind: 'sweep' | 'batch-submit' | 'batch-poll',
-  jobId?: string,
-): JobOptions => ({
+/** Sweep jobs run one at a time; a repeat only repeats idempotent work. */
+export const maintenanceJobOptions = (kind: 'sweep', jobId?: string): JobOptions => ({
   ...retention,
   ...(jobId ? { jobId } : {}),
   attempts: 3,
@@ -68,7 +64,7 @@ export const maintenanceJobOptions = (
 /** The producer side of the embedding queues. The API process uses only this, never the worker. */
 export class EmbeddingQueues {
   readonly embed: Queue<EmbedJob>;
-  readonly maintenance: Queue<SweepJob | BatchJob | Record<string, never>>;
+  readonly maintenance: Queue<SweepJob>;
 
   constructor(connection: ConnectionOptions, prefix: string) {
     this.embed = new Queue(queueNames.embed, { connection, prefix });
@@ -84,14 +80,6 @@ export class EmbeddingQueues {
         data: { id: learning.id, version: learning.version },
         opts: embedJobOptions(learning),
       })),
-    );
-  }
-
-  async enqueueBatchSubmit(batchId: string): Promise<void> {
-    await this.maintenance.add(
-      'batch-submit',
-      { batchId },
-      maintenanceJobOptions('batch-submit', `batch-submit-${batchId}`),
     );
   }
 

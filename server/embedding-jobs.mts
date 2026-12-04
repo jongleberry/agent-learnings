@@ -8,7 +8,6 @@ import type { EmbeddingProvider } from './embeddings.mjs';
 /** What the jobs need from the queue; the worker supplies the glide-mq producers. */
 interface JobQueue {
   enqueueEmbeds(learnings: LearningVersion[]): Promise<void>;
-  enqueueBatchSubmit(batchId: string): Promise<void>;
   enqueueSweepPage(run: string, after: string): Promise<void>;
 }
 
@@ -16,22 +15,14 @@ export interface JobContext {
   store: EmbeddingStore;
   provider: EmbeddingProvider;
   queue: JobQueue;
-  config: Pick<EmbeddingConfig, 'sweepScan' | 'batchThreshold' | 'batchApi'>;
+  config: Pick<EmbeddingConfig, 'sweepScan'>;
 }
 
-export function embeddedText(input: Pick<EmbeddingInput, 'title' | 'markdown'>): string {
+function embeddedText(input: Pick<EmbeddingInput, 'title' | 'markdown'>): string {
   return `${input.title}\n${input.markdown}`;
 }
 
-export const batchCustomId = (learning: LearningVersion) => `${learning.id}:${learning.version}`;
-
-export function parseCustomId(customId: string): LearningVersion | undefined {
-  const split = customId.lastIndexOf(':');
-  const version = Number(customId.slice(split + 1));
-  return split > 0 && Number.isInteger(version)
-    ? { id: customId.slice(0, split), version }
-    : undefined;
-}
+const versionKey = (learning: LearningVersion) => `${learning.id}:${learning.version}`;
 
 /**
  * Embeds the current content of the given learning versions in one provider request. A job for a
@@ -44,9 +35,9 @@ export async function embedVersions(
   versions: LearningVersion[],
 ): Promise<number> {
   const { store, provider } = context;
-  const wanted = new Set(versions.map(batchCustomId));
+  const wanted = new Set(versions.map(versionKey));
   const rows = await store.inputs([...new Set(versions.map(({ id }) => id))]);
-  const current = rows.filter((row) => wanted.has(batchCustomId(row)));
+  const current = rows.filter((row) => wanted.has(versionKey(row)));
   if (current.length === 0) return 0;
   const write = async (inputs: EmbeddingInput[]) => {
     const vectors = await provider.embed(inputs.map(embeddedText), 30_000);
@@ -82,24 +73,19 @@ export async function embedVersions(
 }
 
 /**
- * Reads one page of active learnings. Stale ones go to per-item jobs, or to one Batch API
- * submission when the page holds a backlog and the Batch API is enabled. A full page continues the run after its last id.
+ * Reads one page of active learnings and queues an embed job for each stale one; the worker's rate
+ * limit paces them. A full page continues the run after its last id.
  */
 export async function sweepPage(
   context: JobContext,
   data: { run?: string | undefined; after?: string | null | undefined },
-): Promise<{ stale: number; batched: boolean }> {
+): Promise<{ stale: number }> {
   const { store, provider, queue, config } = context;
   const page = await store.sweepPage(data.after ?? sweepStart, config.sweepScan, provider.model);
   const stale = page.filter((row) => row.stale);
-  const batched = config.batchApi && stale.length >= config.batchThreshold;
-  if (batched) {
-    await queue.enqueueBatchSubmit(await store.reserveBatch(provider.model, stale));
-  } else {
-    await queue.enqueueEmbeds(stale);
-  }
+  await queue.enqueueEmbeds(stale);
   if (page.length === config.sweepScan) {
     await queue.enqueueSweepPage(data.run ?? randomUUID(), page.at(-1)!.id);
   }
-  return { stale: stale.length, batched };
+  return { stale: stale.length };
 }

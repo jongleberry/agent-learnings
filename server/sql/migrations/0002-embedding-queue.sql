@@ -46,47 +46,6 @@ COMMENT ON FUNCTION learning_content_hash(text, text) IS
 DROP INDEX learnings_pending_embedding_idx;
 CREATE INDEX learnings_active_id_idx ON learnings (id) WHERE NOT archived;
 
-CREATE TABLE embedding_batches (
-  id uuid DEFAULT uuidv7() CONSTRAINT embedding_batches_pkey PRIMARY KEY,
-  provider_batch_id text CONSTRAINT embedding_batches_provider_batch_id_key UNIQUE,
-  model text NOT NULL,
-  status text NOT NULL DEFAULT 'pending'
-    CONSTRAINT embedding_batches_status_check
-    CHECK (status IN ('pending', 'submitted', 'completed', 'partial', 'failed')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  submitted_at timestamptz,
-  checked_at timestamptz,
-  resolved_at timestamptz,
-  CONSTRAINT embedding_batches_provider_check
-    CHECK (status NOT IN ('submitted', 'completed', 'partial') OR provider_batch_id IS NOT NULL)
-);
-
-COMMENT ON TABLE embedding_batches IS
-  'Provider Batch API submissions. The batch poller job reads submitted rows to collect results and the sweep reads pending rows to resubmit them; resolved rows are kept 30 days for spend audits, then pruned by that poller.';
-COMMENT ON COLUMN embedding_batches.status IS
-  'pending: rows are reserved and no provider batch exists yet; the batch id is also the provider-side submission key, so a retry finds a batch the provider already accepted. submitted: the provider batch id is stored; a batch still unfinished 25 hours after submission is cancelled and its rows released. completed: every reserved version got a vector. partial: some versions were rejected, failed or missing; rejected ones are in embedding_rejections and the rest return to the sweep. failed: no results were collected. All three are final.';
-COMMENT ON COLUMN embedding_batches.checked_at IS 'Last poll; the poller reads the least recently checked batches first so a slow batch cannot starve the rest.';
-
-CREATE INDEX embedding_batches_pending_idx ON embedding_batches (created_at) WHERE status = 'pending';
-CREATE INDEX embedding_batches_submitted_idx ON embedding_batches (checked_at NULLS FIRST, id)
-  WHERE status = 'submitted';
-CREATE INDEX embedding_batches_resolved_idx ON embedding_batches (resolved_at)
-  WHERE status IN ('completed', 'partial', 'failed');
-
-CREATE TABLE embedding_batch_items (
-  batch_id uuid NOT NULL CONSTRAINT embedding_batch_items_batch_fkey
-    REFERENCES embedding_batches (id) ON DELETE CASCADE,
-  learning_id uuid NOT NULL CONSTRAINT embedding_batch_items_learning_fkey
-    REFERENCES learnings (id) ON DELETE CASCADE,
-  version integer NOT NULL,
-  CONSTRAINT embedding_batch_items_pkey PRIMARY KEY (batch_id, learning_id)
-);
-
-COMMENT ON TABLE embedding_batch_items IS
-  'The learning versions an unresolved batch will embed. sweep-embeddings.sql skips them so a 24 hour batch is not submitted twice; resolving the batch deletes them.';
-
-CREATE INDEX embedding_batch_items_learning_idx ON embedding_batch_items (learning_id, version);
-
 CREATE TABLE embedding_rejections (
   learning_id uuid NOT NULL CONSTRAINT embedding_rejections_pkey PRIMARY KEY
     CONSTRAINT embedding_rejections_learning_fkey REFERENCES learnings (id) ON DELETE CASCADE,

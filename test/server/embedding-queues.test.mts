@@ -51,16 +51,11 @@ it('gives each learning version one embed job and drops a repeated enqueue', asy
   expect((await queues.embed.getJobCounts()).waiting).toBe(2);
 });
 
-it('queues batch submissions and sweep continuations under stable ids', async () => {
+it('queues sweep continuations under stable ids', async () => {
   const queues = open(`test-${randomUUID()}`);
-  const batchId = randomUUID();
   const run = randomUUID();
   const after = randomUUID();
-  await queues.enqueueBatchSubmit(batchId);
   await queues.enqueueSweepPage(run, after);
-
-  const submit = await queues.maintenance.getJob(`batch-submit-${batchId}`);
   const sweep = await queues.maintenance.getJob(`sweep-${run}-${after}`);
-  expect(submit?.data).toEqual({ batchId });
   expect(sweep?.data).toEqual({ run, after });
 });

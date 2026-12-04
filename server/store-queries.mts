@@ -46,18 +46,8 @@ export const sql = {
 };
 
 export const embeddingSql = {
-  batch: readQuery('embedding-batch'),
-  batchInputs: readQuery('embedding-batch-inputs'),
-  due: readQuery('due-embedding-batches'),
   inputs: readQuery('embedding-inputs'),
-  prune: readQuery('prune-embedding-batches'),
   putEmbeddings: readQuery('put-embeddings'),
   reject: readQuery('reject-embeddings'),
-  reservations: readQuery('embedding-batch-reservations'),
-  reserve: readQuery('reserve-embedding-batch'),
-  resolve: readQuery('resolve-embedding-batch'),
-  submit: readQuery('submit-embedding-batch'),
   sweep: readQuery('sweep-embeddings'),
-  touch: readQuery('touch-embedding-batch'),
-  unsubmitted: readQuery('unsubmitted-embedding-batches'),
 };
