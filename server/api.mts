@@ -7,6 +7,7 @@ import {
   idSchema,
   learningInputSchema,
   linkSchema,
+  searchQuery,
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
@@ -183,7 +184,11 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
     return context.json({ linked }, 201);
   });
   app.post('/v1/search', async (context) => {
-    const input = await parseBody(context, searchSchema);
+    const parsed = await parseBody(context, searchSchema);
+    const input =
+      parsed.query === undefined
+        ? parsed
+        : { ...parsed, query: searchQuery(parsed.mode, parsed.query) };
     if (input.mode === 'path' || input.mode === 'text' || input.mode === 'exact') {
       const results = await store.search(input);
       await recordUsage('search', results);
