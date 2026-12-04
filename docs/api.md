@@ -7,7 +7,7 @@ Send JSON requests to the Agent Learnings service. Every `/v1` route requires an
 | Method and route                 | Request                                                           | Success                                                              |
 | -------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `GET /health`                    | No token or body                                                  | `200`, `{"status":"ok"}`. Checks that the HTTP service responds.     |
-| `POST /v1/search`                | Search object                                                     | `200`, `{results, mode}`                                             |
+| `POST /v1/search`                | Search object                                                     | `200`, `{results, nextCursor, ranking}`                              |
 | `POST /v1/learnings`             | Learning input                                                    | `201`, `{learning, similar, similarity, indexing}`                   |
 | `GET /v1/learnings/:id`          | Learning UUID                                                     | `200`, current learning, including archived records                  |
 | `GET /v1/learnings/:id/history`  | Learning UUID                                                     | `200`, array of revision snapshots, oldest first, with current links |
@@ -17,19 +17,37 @@ Send JSON requests to the Agent Learnings service. Every `/v1` route requires an
 
 ## Search
 
-Send a `repository` and a `mode`. Use the same repository identifier everywhere. Both `owner/repo` and `host/owner/repo` are accepted and lowercased. They address distinct sets of learnings.
+Send a `repository` and any of the filters below. Every filter narrows the result, so a learning must pass all of them. Use the same repository identifier everywhere. Both `owner/repo` and `host/owner/repo` are accepted and lowercased. They address distinct sets of learnings. A search with only `repository` lists its active learnings.
 
-| Mode       | Input                                              | Behavior                                                                                                                                                                                                                                          |
-| ---------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`     | Nonempty `paths`                                   | Find all applicable active learnings within the result limit.                                                                                                                                                                                     |
-| `text`     | `query` and optional `paths`                       | Search terms in the title and Markdown.                                                                                                                                                                                                           |
-| `exact`    | `query` of at least 3 characters, optional `paths` | Match the query as a literal, case-insensitive substring of the title or Markdown. Wildcard characters such as `%` and `_` are literal. A title match ranks above a Markdown-only match, then more matched paths, then the most recently updated. |
-| `semantic` | `query` and optional `paths`                       | Rank by similarity among indexed active learnings whose vector the current embedding model made. Returns `503` when the query cannot be embedded.                                                                                                 |
-| `hybrid`   | `query` and optional `paths`                       | Combine path, keyword, and vector signals. If the query cannot be embedded, the response reports the fallback `mode: "text"`. Use a separate path search when you need every applicable lesson.                                                   |
+| Filter       | Matches                                                                                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `paths`      | Learnings whose scope applies to any of these files or folders: the scope itself, a folder above it, the root `/`, a glob that matches it, or, for a requested folder, any scope under it. Globs are not allowed here.                                                                           |
+| `exactPaths` | Learnings saved with exactly one of these scopes, globs included. `["/"]` finds the learnings for the whole repository. Not with `paths`.                                                                                                                                                        |
+| `contains`   | Up to 10 literal, case-insensitive substrings of the title, description, or Markdown; every one must appear. Each needs at least 3 characters, and spaces count. `%` and `_` are literal. Use it for verbatim error text, identifiers such as `idempotency_key_mismatch`, flags, and file names. |
+| `textSearch` | Full-text words in the title, description, and Markdown, stemmed (`retrying` matches `retries`), with web-search syntax: `"quoted phrase"`, `or`, `-excluded`. It also ranks the results.                                                                                                        |
+| `archived`   | `false` (default) searches active learnings; `true` searches archived ones.                                                                                                                                                                                                                      |
+| `excludeIds` | Up to 100 learning IDs to leave out.                                                                                                                                                                                                                                                             |
+| `since`      | Learnings saved at or after this ISO 8601 time, oldest first. An edit or archive counts as a save.                                                                                                                                                                                               |
 
-Use `exact` for verbatim text that stemming and tokenizing would split or miss: an error message, an identifier such as `idempotency_key_mismatch`, a flag such as `--shard`, or a file name. Use `text` for topic words, which are stemmed (`retrying` matches `retries`). An `exact` query shorter than 3 characters is rejected with `400`, because it would match nearly every learning.
+`semanticSearch` is not a filter: it ranks the filtered learnings by meaning and never removes one. It needs a running embedding worker and a configured `OPENAI_API_KEY`, and it only ranks learnings embedded by the current model. It cannot be combined with `since`.
 
-An exact repo-relative Git path matches a file. A path ending in `/` matches descendants in either the saved scope or the search filter. A nonempty search path list constrains every mode to matching paths and repository-wide learnings. Each learning appears at most once. `matchedPaths` lists the **saved** scopes that matched, so it is empty for repository-wide learnings and for queries without a path filter. Optional `limit` caps results. Optional `excludeId` removes one learning from the result. See the [request schemas](../shared/contracts.mts) for validation limits.
+### Order
+
+Without `since`, results are ranked by reciprocal rank fusion of the `textSearch` and `semanticSearch` positions: each signal adds `1 / (60 + position)`. Ties, including every result of a search with neither, are broken by the most specific matching scope (the longest fixed part of a scope that matched `paths` or `exactPaths`), then the most recently saved, then ID. The response's `ranking` lists the signals that were applied. If the query cannot be embedded, `ranking` leaves out `semantic` and the search still succeeds.
+
+### Paths
+
+Paths are root-anchored: `/` is the whole repository, a path ending in `/` is a folder, and any other path is a file. A path without the leading `/` is read from the root, so `src/a.ts` is `/src/a.ts`. A saved scope may be a glob: `*` matches within one folder, `**` across folders, and `?` one character; `/server/sql/*.sql` and `/**/*.test.ts` are examples. A glob ending in `/` names folders. Every other character is literal, including `[` and `]`, so `/app/[id]/page.tsx` is a file. A folder search also returns a glob whose fixed part is above that folder, even when the glob matches nothing in it.
+
+### Results and pages
+
+```json
+{ "results": [learningSummary], "nextCursor": "eyJm…" | null, "ranking": ["text", "semantic"] }
+```
+
+A result carries `id`, `repository`, `paths`, `title`, `description`, `version`, `archived`, `createdAt`, `updatedAt`, `usage`, `matchedPaths` (the saved scopes that matched `paths` or `exactPaths`), and `links`. It has no Markdown: fetch the learnings you need with `GET /v1/learnings/:id`. Each link shows the other learning's `learningId`, `title`, the `reason`, and its `direction` (`outgoing` or `incoming`), never its content. A link may join learnings of different repositories.
+
+`limit` (1 to 50, default 10) sets the page size. When `nextCursor` is not `null`, send it as `cursor` with the same filters for the next page; a cursor from other filters returns `400`. A later page keeps the ranking of the first, and returns `503` if that ranking used `semanticSearch` and the query can no longer be embedded. Learnings saved between pages can shift the order. Prefer a narrower search, or archiving what no longer applies, over reading many pages. To pick up what changed since you last looked, search with `since` and follow `nextCursor`.
 
 Use an `https://` URL for a remote service; the loopback default is the only place plain HTTP is safe for the bearer token.
 
@@ -38,7 +56,7 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
   curl --fail-with-body --request POST "${AGENT_LEARNINGS_URL:-http://127.0.0.1:8787}/v1/search" \
     --header @- \
     --header 'Content-Type: application/json' \
-    --data '{"repository":"example/payments","mode":"path","paths":["src/payments/retry.ts"]}'
+    --data '{"repository":"example/payments","paths":["/src/payments/retry.ts"],"textSearch":"idempotency"}'
 ```
 
 ## Usage
@@ -49,7 +67,7 @@ Every learning in a response carries `usage`, so you can tell whether it helps:
 { "searchHits": 12, "reads": 3, "lastUsedAt": "2026-12-03" }
 ```
 
-- `searchHits` counts the times `POST /v1/search` returned the learning, in any mode.
+- `searchHits` counts the times `POST /v1/search` returned the learning.
 - `reads` counts the times `GET /v1/learnings/:id` fetched it.
 - `lastUsedAt` is the latest UTC day with either count, or `null` when it was never used.
 
@@ -57,13 +75,14 @@ The counts are stored in UTC daily buckets and updated with one statement per re
 
 ## Learning input and lifecycle
 
-A learning input supplies `repository`, `paths`, `title`, `markdown`, and `source`. Use `paths: []` for guidance that applies to the whole repository. A source requires `harness`, `model`, and `sessionId`. Add `branch`, `pr`, `commit`, or `evidence` when it helps another agent verify the claim. Source fields describe where it came from. They have no effect on search eligibility.
+A learning input supplies `repository`, `paths`, `title`, `description`, `markdown`, and `source`. `paths` holds 1 to 500 root-anchored scopes (see [Paths](#paths)); use `["/"]` for guidance that applies to the whole repository. The `description` is a short summary that search returns in place of the Markdown. The service caps the title at `LEARNING_TITLE_MAX_CHARACTERS` (default 100) and the description at `LEARNING_DESCRIPTION_MAX_CHARACTERS` (default 500), counting an emoji or accented letter as one character; a longer one returns `400`. A source requires `harness`, `model`, and `sessionId`. Add `branch`, `pr`, `commit`, or `evidence` when it helps another agent verify the claim. Source fields describe where it came from. They have no effect on search eligibility.
 
 ```json
 {
   "repository": "example/payments",
-  "paths": ["src/payments/"],
+  "paths": ["/src/payments/"],
   "title": "Reuse the idempotency key on payment retries",
+  "description": "A retry with a new Idempotency-Key is rejected with 409; reuse the original key.",
   "markdown": "Retries must reuse the original key so the provider can recognize the same operation.",
   "source": {
     "harness": "codex",
@@ -75,8 +94,8 @@ A learning input supplies `repository`, `paths`, `title`, `markdown`, and `sourc
 }
 ```
 
-- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `keyword-only`, or `unavailable` when the suggestion lookup failed: suggestions come from a keyword search on the title, so a create never waits on an embedding. `indexing` is always `"pending"`: the saved version still needs a vector. It becomes eligible for `semantic` search, and the semantic part of `hybrid` search, only after a running embedding worker writes one, usually within seconds when the rate limits allow. Without a configured worker (`VALKEY_URL` and `OPENAI_API_KEY`) it stays pending, and if queuing failed, the worker's next sweep finds it. Until then it is found by path and keyword search. A `201` confirms the write even if suggestions are unavailable. If the response is lost, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths.
-- **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. The revision is saved at once and eligible for path and keyword search. Its old vector is dropped, so `indexing` is `"pending"` until the embedding worker writes the new one.
+- **Create.** The response includes the saved `learning` and active `similar` suggestions from the same repository. `similarity` is `keyword-only`, or `unavailable` when the suggestion lookup failed: suggestions come from a keyword search on the title, so a create never waits on an embedding. `indexing` is always `"pending"`: the saved version still needs a vector. It is ranked by `semanticSearch` only after a running embedding worker writes one, usually within seconds when the rate limits allow. Without a configured worker (`VALKEY_URL` and `OPENAI_API_KEY`) it stays pending, and if queuing failed, the worker's next sweep finds it. Until then every filter still finds it. A `201` confirms the write even if suggestions are unavailable. If the response is lost, look for the saved learning before retrying: search with `since` set to just before the request, or with `contains` holding a distinctive phrase from the title, and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths.
+- **Revise.** Read the current record, then send all learning fields with its `version` and a `note`. A successful edit keeps the ID, increments the version, and preserves the old snapshot. The revision is saved at once and every filter finds it. Its old vector is dropped, so `indexing` is `"pending"` until the embedding worker writes the new one.
 - **Archive.** Supply the current version and a reason in `note`. Set `relatedId` to the learning you kept when retiring a duplicate or replacing obsolete guidance. The archive and its optional link are saved together. Archived records leave normal search immediately and remain readable by ID.
 - **Link.** Link two distinct IDs with a reason explaining how they relate. The relationship is visible from either record, with directional `fromId` and `toId`. A second link in the same direction returns `404`, as does a missing endpoint. Fetch the records before retrying a link when its outcome is unclear.
 

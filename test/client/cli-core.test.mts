@@ -49,17 +49,14 @@ it('includes both sides of a git rename', async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"matches":[]}'));
     vi.stubGlobal('fetch', fetch);
     const result = await runCli(
-      [
-        'search',
-        JSON.stringify({ repository: 'owner/repo', mode: 'path', paths: ['existing'] }),
-        '--changed',
-      ],
+      ['search', JSON.stringify({ repository: 'owner/repo', paths: ['existing'] }), '--changed'],
       {},
     );
     expect(result).toBe('{"matches":[]}');
     const payload = fetch.mock.calls[0]![1].body;
     if (typeof payload !== 'string') throw new Error('Missing JSON body');
-    expect(JSON.parse(payload).paths).toEqual(['existing', 'old name', 'new name']);
+    // Git paths are repository-relative; the contract reads them from the root.
+    expect(JSON.parse(payload).paths).toEqual(['/existing', '/old name', '/new name']);
     await expect(runCli(['search', 'null', '--changed'])).rejects.toThrow();
     await expect(runCli(['search', '{"paths":42}', '--changed'])).rejects.toThrow();
   } finally {
@@ -83,13 +80,10 @@ it('compares committed changes to a base ref and rejects unsafe refs', async () 
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
     vi.stubGlobal('fetch', fetch);
-    await runCli(
-      ['search', '{"repository":"owner/repo","mode":"path"}', '--changed', '--base', 'base'],
-      {},
-    );
+    await runCli(['search', '{"repository":"owner/repo"}', '--changed', '--base', 'base'], {});
     const payload = fetch.mock.calls[0]![1].body;
     if (typeof payload !== 'string') throw new Error('Missing JSON body');
-    expect(JSON.parse(payload).paths).toEqual(['before', 'after']);
+    expect(JSON.parse(payload).paths).toEqual(['/before', '/after']);
     writeFileSync(join(dir, 'another'), 'new');
     execFileSync('git', ['-C', dir, 'add', 'another']);
     expect(await changedPaths(dir)).toEqual(['another']);

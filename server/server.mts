@@ -8,6 +8,7 @@ import type { EmbeddingConfig } from './embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl, queuePrefix } from './embedding-queues.mjs';
 import { EmbeddingStore } from './embedding-store.mjs';
 import { queryEmbedder } from './embeddings.mjs';
+import { learningLimitsSchema } from './learning-limits.mjs';
 import { openAIEmbeddings } from './openai.mjs';
 import { Store } from './store.mjs';
 
@@ -28,6 +29,7 @@ async function main() {
   const [command, machine] = commandSchema.parse(process.argv.slice(2));
   const env = envSchema.parse(process.env);
   const embedding = embeddingConfigSchema.parse(process.env);
+  const limits = learningLimitsSchema.parse(process.env);
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     connectionTimeoutMillis: 5000,
@@ -62,6 +64,7 @@ async function main() {
   const app = createApi(store, {
     embed: provider && queryEmbedder(provider),
     enqueueEmbed: queues && ((learning) => queues.enqueueEmbeds([learning])),
+    limits,
   });
   const server = serve({ fetch: app.fetch, hostname: env.HOST, port: env.PORT }, () => {
     process.stdout.write('Agent Learnings listening\n');

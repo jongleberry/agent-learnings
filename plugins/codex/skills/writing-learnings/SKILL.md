@@ -33,9 +33,10 @@ At the end of a task, ask: did I learn something the code does not show, that co
 
 ## Shape of a learning
 
-- **Title**: states the gotcha, specific enough to find by its symptom.
+- **Title**: states the gotcha, specific enough to find by its symptom. The service caps it, 100 characters by default.
+- **Description**: one or two sentences: the symptom and what to do. Search shows it instead of the Markdown, so an agent decides from it whether to `get` the learning. 500 characters by default.
 - **Markdown**: when it applies, what to do, why, and the evidence (command, error text, commit, or PR). Short.
-- **Paths**: the narrowest files or directories where it applies. Empty only if it holds repository-wide.
+- **Paths**: the narrowest files or folders where it applies, from the repository root (`/test/payments/`). A glob covers a pattern: `/server/sql/*.sql`, `/**/*.test.ts`. Use `["/"]` only if it holds repository-wide.
 - **Source**: the real `harness`, `model`, and `sessionId`; add `branch`, `pr`, `commit`, and `evidence` when they help.
 
 If what you have is really a rule, stop and propose the rule instead.
@@ -52,6 +53,6 @@ Search the paths you would use and the key terms across the repository (`using-l
 | Equivalent                                             | Keep the better-supported one, update it if the other adds evidence, **archive** the other with `relatedId`. |
 | Obsolete or no longer safe                             | **Archive** with what changed; link the replacement.                                                         |
 
-Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page, so do not treat an empty `path` result as proof. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
+Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: search with `since` set to just before the call, or with `contains` holding a distinctive phrase from the title, and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
 
 See [tool examples](references/tool-examples.md) for argument shapes and an archive walkthrough.

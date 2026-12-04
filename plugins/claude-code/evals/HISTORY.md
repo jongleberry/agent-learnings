@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-04: filter-based search, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
+- Search has no `mode` or `query`: graders match `semanticSearch` (task search), `semanticSearch` or `textSearch` (topical search), and `paths` with or without the leading `/`, since the service reads a path without one from the root.
+- Search mocks return `{results, nextCursor, ranking}` with summaries (a `description`, no Markdown); `get` mocks carry a `description` and root-anchored paths.
+
 ## 2026-12-03: second review round, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.

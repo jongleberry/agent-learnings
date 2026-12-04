@@ -122,11 +122,11 @@ jobs:
           for _ in $(seq 50); do curl --silent --fail http://127.0.0.1:8799/health >/dev/null && break; sleep 0.2; done
           auth="Authorization: Bearer $token"
           id="$(printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
-            --data '{"repository":"ci/smoke","paths":["src/"],"title":"Packed artifact smoke","markdown":"Saved by CI.","source":{"harness":"ci","model":"none","sessionId":"smoke"}}' \
+            --data '{"repository":"ci/smoke","paths":["/src/"],"title":"Packed artifact smoke","description":"A learning the packed artifact saves.","markdown":"Saved by CI.","source":{"harness":"ci","model":"none","sessionId":"smoke"}}' \
             http://127.0.0.1:8799/v1/learnings | jq -er '.learning.id')"
           printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- "http://127.0.0.1:8799/v1/learnings/$id" | jq -e '.title == "Packed artifact smoke"'
           printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
-            --data '{"repository":"ci/smoke","mode":"path","paths":["src/a.ts"]}' \
+            --data '{"repository":"ci/smoke","paths":["/src/a.ts"]}' \
             http://127.0.0.1:8799/v1/search | jq -e --arg id "$id" '[.results[].id] == [$id]'
           cli="$RUNNER_TEMP/installed/dist/client/cli.mjs"
           export AGENT_LEARNINGS_URL=http://127.0.0.1:8799 AGENT_LEARNINGS_TOKEN="$token"

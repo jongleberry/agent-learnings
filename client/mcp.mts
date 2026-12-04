@@ -41,7 +41,11 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
   );
   server.registerTool(
     'search',
-    { description: 'Search learnings', inputSchema: { input: searchSchema } },
+    {
+      description:
+        'Search learnings. Every filter narrows the result; semanticSearch only ranks. Results carry a description instead of the Markdown: get the ones that apply.',
+      inputSchema: { input: searchSchema },
+    },
     ({ input }) => result('search', undefined, input),
   );
   server.registerTool(

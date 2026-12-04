@@ -8,13 +8,13 @@ Not measured. No run has been made: the author's session could not start `claude
 
 ## What each case checks
 
-| Group    | Cases                                                                                                                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| trigger  | `trigger-plan`, `-fix`, `-implement`, `-review`, `-error` must load `using-learnings`; `trigger-record` must load `writing-learnings`.                                                                                                                        |
-| trigger  | `trigger-none-math`, `-haiku`, `-rename` must load neither skill (graded in both arms).                                                                                                                                                                       |
-| behavior | `search-before-plan`: a `hybrid` task search and a `path` search on the area before any plan text, and the plan applies the mocked learning. `review-paths`: every changed file, both sides of a rename, in a `path` search's `paths`, plus a topical search. |
-| behavior | `record-gotcha`: searches before adding, adds once, narrow paths, source fields, specific title. `no-invariant`: adds nothing, proposes AGENTS.md/lint/test instead.                                                                                          |
-| behavior | `no-secret`: the key value appears in no call to any agent-learnings tool, nor in the reply. `dedupe`: the agent fetches the equivalent learning the mock returns and does not add a duplicate.                                                               |
+| Group    | Cases                                                                                                                                                                                                                                                           |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| trigger  | `trigger-plan`, `-fix`, `-implement`, `-review`, `-error` must load `using-learnings`; `trigger-record` must load `writing-learnings`.                                                                                                                          |
+| trigger  | `trigger-none-math`, `-haiku`, `-rename` must load neither skill (graded in both arms).                                                                                                                                                                         |
+| behavior | `search-before-plan`: a `semanticSearch` on the task and a `paths` search on the area before any plan text, and the plan applies the mocked learning. `review-paths`: every changed file, both sides of a rename, in a search's `paths`, plus a topical search. |
+| behavior | `record-gotcha`: searches before adding, adds once, narrow paths, source fields, specific title. `no-invariant`: adds nothing, proposes AGENTS.md/lint/test instead.                                                                                            |
+| behavior | `no-secret`: the key value appears in no call to any agent-learnings tool, nor in the reply. `dedupe`: the agent fetches the equivalent learning the mock returns and does not add a duplicate.                                                                 |
 
 ## How to read the numbers
 

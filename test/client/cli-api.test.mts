@@ -4,8 +4,9 @@ import { operate } from '../../client/cli-api.mjs';
 const source = { harness: 'test', model: 'test', sessionId: 'session' };
 const learning = {
   repository: 'owner/repo',
-  paths: ['src/a.ts'],
+  paths: ['/src/a.ts'],
   title: 'title',
+  description: 'summary',
   markdown: 'body',
   source,
 };
@@ -19,7 +20,7 @@ describe('CLI API', () => {
     [
       'search',
       undefined,
-      { repository: 'owner/repo', mode: 'text', query: 'hello', limit: 10 },
+      { repository: 'owner/repo', textSearch: 'hello', archived: false, limit: 10 },
       'POST',
       '/v1/search',
     ],

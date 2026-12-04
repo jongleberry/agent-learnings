@@ -118,7 +118,11 @@ it('serves without indexing when VALKEY_URL is not set', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   await boot();
   await output.promise;
-  expect(mocks.createApi.mock.calls[0]![1]).toEqual({ embed: undefined, enqueueEmbed: undefined });
+  expect(mocks.createApi.mock.calls[0]![1]).toEqual({
+    embed: undefined,
+    enqueueEmbed: undefined,
+    limits: { title: 100, description: 500 },
+  });
   expect(log).toHaveBeenCalledWith(expect.stringContaining('indexing is off'));
   process.emit('SIGTERM');
   await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
@@ -127,9 +131,12 @@ it('serves without indexing when VALKEY_URL is not set', async () => {
 it('queues embeddings and embeds queries when Valkey and OpenAI are configured', async () => {
   vi.stubEnv('VALKEY_URL', 'redis://valkey.test:6380');
   vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
+  vi.stubEnv('LEARNING_TITLE_MAX_CHARACTERS', '80');
+  vi.stubEnv('LEARNING_DESCRIPTION_MAX_CHARACTERS', '1000');
   await boot();
   await output.promise;
   const options = mocks.createApi.mock.calls[0]![1]!;
+  expect(options.limits).toEqual({ title: 80, description: 1000 });
   await options.enqueueEmbed!({ id: 'learning-id', version: 3 });
   expect(mocks.enqueueEmbeds).toHaveBeenCalledWith([{ id: 'learning-id', version: 3 }]);
   expect(options.embed).toBeTypeOf('function');

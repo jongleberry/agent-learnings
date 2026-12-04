@@ -8,8 +8,9 @@ MCP tool names may carry a client prefix. Successful results are under `structur
 {
   "input": {
     "repository": "example/payments",
-    "paths": ["test/payments/"],
-    "title": "Payment tests fail with ECONNRESET under --shard: retry.test.ts and server.test.ts share port 8080",
+    "paths": ["/test/payments/"],
+    "title": "Sharded payment tests fail with ECONNRESET: two suites share port 8080",
+    "description": "retry.test.ts and server.test.ts both bind 8080 under --shard; set PORT=0 or shard them apart.",
     "markdown": "Applies when `pnpm test` runs sharded. Both files bind port 8080. Set `PORT=0` or put them in separate shards. Evidence: PR 41.",
     "source": {
       "harness": "claude-code",
@@ -26,7 +27,7 @@ The result is `{learning, similar, similarity}`. Read each `similar` entry befor
 
 ## Update
 
-Read the current version with `get` first. The update takes the complete learning plus `version` and `note`: `{id, input: {repository, paths, title, markdown, source, version, note}}`. Keep the fields you want to keep.
+Read the current version with `get` first. The update takes the complete learning plus `version` and `note`: `{id, input: {repository, paths, title, description, markdown, source, version, note}}`. Keep the fields you want to keep.
 
 ## Archive a duplicate
 

@@ -1,1 +1,1 @@
-{"results":[],"mode":"path"}
+{"results":[],"nextCursor":null,"ranking":[]}

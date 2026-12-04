@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
-import type { Learning, LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
+import type {
+  Learning,
+  LearningInput,
+  LearningSummary,
+  SearchInput,
+  Source,
+} from '../shared/contracts.mjs';
 import type { QueryEmbedding } from './embeddings.mjs';
+import type { CursorPosition } from './search-cursor.mjs';
 import { readMigrations, sql } from './store-queries.mjs';
 import { transaction } from './store-transaction.mjs';
 
@@ -15,8 +22,20 @@ function hashToken(token: string): Buffer {
   return createHash('sha256').update(token).digest();
 }
 
+type SearchRow = LearningSummary & CursorPosition;
+
+/** The filters of a search, without its page position. */
+export type SearchFilters = Omit<SearchInput, 'cursor' | 'archived' | 'limit'> &
+  Partial<Pick<SearchInput, 'archived' | 'limit'>>;
+
+/** One page of results, and where it ended when another page follows. */
+export interface SearchPage {
+  results: LearningSummary[];
+  next: CursorPosition | null;
+}
+
 function boundedLimit(limit: number): number {
-  return Math.max(0, Math.min(100, Math.trunc(limit)));
+  return Math.max(1, Math.min(100, Math.trunc(limit)));
 }
 
 export class Store {
@@ -61,6 +80,7 @@ export class Store {
       input.repository,
       input.paths,
       input.title,
+      input.description,
       input.markdown,
       input.source,
       machine,
@@ -94,6 +114,7 @@ export class Store {
       input.repository,
       input.paths,
       input.title,
+      input.description,
       input.markdown,
       input.source,
       note,
@@ -150,18 +171,42 @@ export class Store {
     return rowCount === 1;
   }
 
-  /** Semantic distance counts only stored vectors made by the query embedding's model. */
-  async search(input: SearchInput, query?: QueryEmbedding): Promise<Learning[]> {
-    const { rows } = await this.pool.query<Learning>(sql.search, [
-      input.repository,
-      input.paths ?? [],
-      input.query ?? '',
-      input.mode,
-      boundedLimit(input.limit),
-      input.excludeId ?? null,
-      JSON.stringify(query?.embedding) ?? null,
+  /**
+   * One page of a search, after `after` in the search's order. A semantic query ranks only stored
+   * vectors made by its model; learnings without one keep their other ranks.
+   */
+  async search(
+    filters: SearchFilters,
+    query?: QueryEmbedding,
+    after?: CursorPosition,
+  ): Promise<SearchPage> {
+    const limit = boundedLimit(filters.limit ?? 10);
+    const { rows } = await this.pool.query<SearchRow>(sql.search, [
+      filters.repository,
+      filters.paths ?? null,
+      filters.exactPaths ?? null,
+      filters.contains ?? [],
+      filters.textSearch ?? null,
+      query ? JSON.stringify(query.embedding) : null,
       query?.model ?? null,
+      filters.archived ?? false,
+      filters.excludeIds ?? [],
+      filters.since ?? null,
+      after?.score ?? null,
+      after?.specificity ?? null,
+      after?.timeKey ?? null,
+      after?.id ?? null,
+      limit + 1,
     ]);
-    return rows;
+    // The extra row only shows that another page follows; the page ends at the row before it.
+    const last = rows.length > limit ? rows[limit - 1]! : undefined;
+    return {
+      results: rows
+        .slice(0, limit)
+        .map(({ score: _score, specificity: _specificity, timeKey: _timeKey, ...row }) => row),
+      next: last
+        ? { score: last.score, specificity: last.specificity, timeKey: last.timeKey, id: last.id }
+        : null,
+    };
   }
 }

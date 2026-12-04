@@ -59,8 +59,9 @@ async function create(title: string) {
   return store.create(
     {
       repository,
-      paths: [],
+      paths: ['/'],
       title,
+      description: `${title} summary`,
       markdown: `${title} body`,
       source: { harness: 'codex', model: 'Sol', sessionId: 'worker' },
     },
@@ -125,9 +126,11 @@ it('embeds queued learning versions in combined provider requests and skips stal
   // The repeating sweep may embed the edited version 2 on its own; the queued job for the old
   // version 1 must never embed anything, so the old text is never sent.
   const inputs = [...new Set(provider.embed.mock.calls.flatMap(([texts]) => texts))];
-  expect(inputs).not.toContain(`${stale.title}\n${stale.markdown}`);
+  expect(inputs).not.toContain(`${stale.title}\n${stale.description}\n${stale.markdown}`);
   expect(inputs.filter((text) => !text.startsWith('Stale edited')).toSorted()).toEqual(
-    current.map(({ title, markdown }) => `${title}\n${markdown}`).toSorted(),
+    current
+      .map(({ title, description, markdown }) => `${title}\n${description}\n${markdown}`)
+      .toSorted(),
   );
   // Jobs are combined: at least one request carried more than one learning.
   expect(provider.embed.mock.calls.some(([texts]) => texts.length > 1)).toBe(true);

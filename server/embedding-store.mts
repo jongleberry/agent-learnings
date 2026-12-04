@@ -8,6 +8,7 @@ export interface LearningVersion {
 
 export interface EmbeddingInput extends LearningVersion {
   title: string;
+  description: string;
   markdown: string;
 }
 

@@ -28,8 +28,9 @@ async function create(title: string) {
   return store.create(
     {
       repository,
-      paths: [],
+      paths: ['/'],
       title,
+      description: `${title} summary`,
       markdown: `${title} body`,
       source: { harness: 'codex', model: 'Sol', sessionId: 'jobs' },
     },
@@ -37,9 +38,9 @@ async function create(title: string) {
   );
 }
 
-/** The text the worker embeds for a learning: title, newline, Markdown. */
-const embeddedText = (learning: { title: string; markdown: string }) =>
-  `${learning.title}\n${learning.markdown}`;
+/** The text the worker embeds for a learning: title, description, and Markdown, one per line. */
+const embeddedText = (learning: { title: string; description: string; markdown: string }) =>
+  `${learning.title}\n${learning.description}\n${learning.markdown}`;
 const provider = {
   model,
   embed: vi.fn<EmbeddingProvider['embed']>(),
@@ -104,7 +105,7 @@ it('embeds the current content of each version and ignores stale, archived, and 
   expect(provider.embed).toHaveBeenCalledOnce();
   expect(provider.embed.mock.calls[0]![0]).toEqual([embeddedText(current)]);
   const { rows } = await pool.query(
-    `SELECT id, embedding_model AS model, embedding_input_hash = learning_content_hash(title, markdown) AS hashed
+    `SELECT id, embedding_model AS model, embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed
      FROM learnings WHERE repository = $1 AND embedding IS NOT NULL`,
     [repository],
   );
