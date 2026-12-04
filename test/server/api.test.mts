@@ -281,6 +281,14 @@ describe('REST contract', () => {
     expect((await enabled.request('POST', endpoint, { ...base, mode: 'semantic' })).status).toBe(
       200,
     );
+    // Exact search matches the literal query: no embedding, even when a provider is configured.
+    const embed = vi.fn();
+    const literal = fixture(embed);
+    expect(
+      await (await literal.request('POST', endpoint, { ...base, mode: 'exact' })).json(),
+    ).toEqual({ results: [item], mode: 'exact' });
+    expect(embed).not.toHaveBeenCalled();
+    expect(literal.store.search).toHaveBeenCalledWith({ ...base, mode: 'exact', limit: 10 });
     const modes = await Promise.all(
       ['path', 'text'].map(async (mode) =>
         (await disabled.request('POST', endpoint, { ...base, mode })).json(),

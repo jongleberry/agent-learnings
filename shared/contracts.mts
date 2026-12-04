@@ -44,11 +44,14 @@ export const learningInputSchema = z.strictObject({
     .refine((value) => value.trim().length > 0),
   source: sourceSchema,
 });
+/** Characters as a person counts them: an emoji or an accented letter is one. */
+const characters = (text: string) => [...new Intl.Segmenter().segment(text)].length;
 export const searchSchema = z
   .strictObject({
     repository: repo,
     paths: paths.optional(),
-    query: z.string().trim().min(1).max(3000).optional(),
+    // Not trimmed: an exact query matches its leading and trailing spaces too.
+    query: z.string().min(1).max(3000).optional(),
     mode: z.enum(['path', 'text', 'exact', 'semantic', 'hybrid']),
     limit: z.int().min(1).max(50).default(10),
     excludeId: idSchema.optional(),
@@ -57,9 +60,9 @@ export const searchSchema = z
     if (input.mode === 'path') {
       if (!input.paths?.length)
         context.addIssue({ code: 'custom', path: ['paths'], message: 'Supply at least one path' });
-    } else if (!input.query) {
+    } else if (!input.query?.trim()) {
       context.addIssue({ code: 'custom', path: ['query'], message: 'Supply a query' });
-    } else if (input.mode === 'exact' && input.query.length < 3) {
+    } else if (input.mode === 'exact' && characters(input.query) < 3) {
       context.addIssue({
         code: 'custom',
         path: ['query'],

@@ -90,13 +90,27 @@ exactTest('ranks titles first, then matched paths, then recency', async ({ add, 
     'Body hit old',
     'Body hit new',
   ]);
+  // The newest hit matches one path, an older one matches two: path count outranks recency.
+  await add({ title: 'Body hit one path', markdown: marker, paths: ['src/'] });
+  expect(await exact(marker, ['src/x.ts', 'src/'])).toEqual([
+    `Title ${marker}`,
+    'Body hit paths',
+    'Body hit one path',
+  ]);
+});
+
+exactTest('keeps leading and trailing spaces in an exact query', async ({ add, exact }) => {
+  await add({ title: 'Flag alone', markdown: 'Pass --shard 1/3 to split.' });
+  await add({ title: 'Longer flag', markdown: 'Pass --shard-count to size.' });
+  expect(await exact(' --shard ')).toEqual(['Flag alone']);
 });
 
 exactTest('skips archived learnings and keeps repository-wide ones', async ({ add, exact }) => {
   const gone = await add({ title: 'Gone', markdown: 'archived-needle', paths: ['q/'] });
   await add({ title: 'Wide', markdown: 'archived-needle' });
   await store.archive(gone.id, gone.version, 'done', source, machine);
-  expect(await exact('archived-needle', ['other/file.ts'])).toEqual(['Wide']);
+  // Both are eligible under this path filter, so only the archive check can exclude `Gone`.
+  expect(await exact('archived-needle', ['q/file.ts'])).toEqual(['Wide']);
 });
 
 test('the trigram indexes back a substring match', async () => {
@@ -132,4 +146,9 @@ test('the contract rejects an exact query under 3 characters', () => {
   expect(searchSchema.safeParse({ ...base, query: 'abc' }).success).toBe(true);
   expect(searchSchema.safeParse(base).success).toBe(false);
   expect(searchSchema.safeParse({ ...base, mode: 'text', query: 'ab' }).success).toBe(true);
+  // Characters, not UTF-16 code units: an emoji is one character.
+  expect(searchSchema.safeParse({ ...base, query: '😀x' }).success).toBe(false);
+  // Spaces count toward an exact query and are kept, but a blank query is no query.
+  expect(searchSchema.parse({ ...base, query: ' -- ' }).query).toBe(' -- ');
+  expect(searchSchema.safeParse({ ...base, query: '   ' }).success).toBe(false);
 });
