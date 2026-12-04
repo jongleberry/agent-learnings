@@ -4,6 +4,7 @@ import { sweepStart } from './embedding-store.mjs';
 import type { EmbeddingInput, EmbeddingStore, LearningVersion } from './embedding-store.mjs';
 import { ProviderError } from './embeddings.mjs';
 import type { EmbeddingProvider } from './embeddings.mjs';
+import { estimateTokens, fitting } from './rate-limiter.mjs';
 
 /** What the jobs need from the queue; the worker supplies the glide-mq producers. */
 interface JobQueue {
@@ -15,7 +16,7 @@ export interface JobContext {
   store: EmbeddingStore;
   provider: EmbeddingProvider;
   queue: JobQueue;
-  config: Pick<EmbeddingConfig, 'sweepScan'>;
+  config: Pick<EmbeddingConfig, 'sweepScan' | 'tokensPerMinute'>;
 }
 
 function embeddedText(input: Pick<EmbeddingInput, 'title' | 'markdown'>): string {
@@ -25,21 +26,22 @@ function embeddedText(input: Pick<EmbeddingInput, 'title' | 'markdown'>): string
 const versionKey = (learning: LearningVersion) => `${learning.id}:${learning.version}`;
 
 /**
- * Embeds the current content of the given learning versions in one provider request. A job for a
- * version that is no longer current, whose learning is archived, or that already has a current
- * vector from this model (for example one saved before a retried job failed) does nothing. When the
- * provider rejects the request as invalid, the inputs are retried one at a time so a single
- * unembeddable learning is recorded as rejected and does not keep its siblings out of the index.
+ * Embeds the current content of the given learning versions, in as few provider requests as the
+ * token budget allows. A job for a version that is no longer current, whose learning is archived,
+ * or that already has a current vector from this model (for example one saved before a retried
+ * job failed) does nothing. Each request's vectors are saved before the next request is sent, so
+ * a later failure never discards paid work. When the provider rejects a request as invalid, its
+ * inputs are retried one at a time so a single unembeddable learning is recorded as rejected and
+ * does not keep its siblings out of the index.
  */
 export async function embedVersions(
   context: JobContext,
   versions: LearningVersion[],
 ): Promise<number> {
-  const { store, provider } = context;
+  const { store, provider, config } = context;
   const wanted = new Set(versions.map(versionKey));
   const rows = await store.inputs([...new Set(versions.map(({ id }) => id))], provider.model);
   const current = rows.filter((row) => wanted.has(versionKey(row)));
-  if (current.length === 0) return 0;
   const write = async (inputs: EmbeddingInput[]) => {
     const vectors = await provider.embed(inputs.map(embeddedText), 30_000);
     return store.putEmbeddings(
@@ -47,29 +49,38 @@ export async function embedVersions(
       inputs.map(({ id, version }, index) => ({ id, version, embedding: vectors[index]! })),
     );
   };
-  try {
-    return await write(current);
-  } catch (error) {
-    if (!(error instanceof ProviderError && error.rejectedInput)) throw error;
-  }
   let written = 0;
   const rejected: LearningVersion[] = [];
-  for (const input of current) {
+  const groups = fitting(
+    current,
+    (input) => estimateTokens([embeddedText(input)]),
+    config.tokensPerMinute,
+  );
+  for (const group of groups) {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- one request per input, only after a rejection
-      written += await write([input]);
+      // oxlint-disable-next-line no-await-in-loop -- each request is saved before the next is sent
+      written += await write(group);
+      continue;
     } catch (error) {
       if (!(error instanceof ProviderError && error.rejectedInput)) throw error;
-      rejected.push({ id: input.id, version: input.version });
-      // Without this, the only trace of why a learning is missing from semantic search is in PostgreSQL.
-      console.error('Agent Learnings embedding rejected for good', {
-        model: provider.model,
-        id: input.id,
-        version: input.version,
-      });
+    }
+    for (const input of group) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one request per input, only after a rejection
+        written += await write([input]);
+      } catch (error) {
+        if (!(error instanceof ProviderError && error.rejectedInput)) throw error;
+        rejected.push({ id: input.id, version: input.version });
+        // Without this, the only trace of why a learning is missing from semantic search is in PostgreSQL.
+        console.error('Agent Learnings embedding rejected for good', {
+          model: provider.model,
+          id: input.id,
+          version: input.version,
+        });
+      }
     }
   }
-  await store.rejectVersions(provider.model, rejected);
+  if (rejected.length > 0) await store.rejectVersions(provider.model, rejected);
   return written;
 }
 

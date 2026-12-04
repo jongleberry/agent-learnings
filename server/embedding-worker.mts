@@ -135,6 +135,8 @@ export async function startEmbeddingWorker(options: {
   let reconciler: NodeJS.Timeout | undefined;
   async function closeAll() {
     clearInterval(reconciler);
+    // Requests still waiting for a permit fail and are retried later, instead of holding shutdown.
+    limiter.close();
     await Promise.all([embedWorker.close(), maintenanceWorker.close()]);
     await queues.close();
   }

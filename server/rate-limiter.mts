@@ -20,8 +20,24 @@ const systemClock: Clock = {
  * Input tokens for a request, estimated from its length. OpenAI's tokenizers average about four
  * characters per token for English, so three overestimates: the limiter errs on the slow side.
  */
-function estimateTokens(inputs: string[]): number {
+export function estimateTokens(inputs: string[]): number {
   return inputs.reduce((sum, text) => sum + Math.ceil(text.length / 3), 0);
+}
+
+/** Splits items, in order, into groups whose summed cost fits the budget; an item over it goes alone. */
+export function fitting<T>(items: T[], cost: (item: T) => number, budget: number): T[][] {
+  const groups: T[][] = [];
+  let used = Infinity;
+  for (const item of items) {
+    const itemCost = cost(item);
+    if (used + itemCost > budget) {
+      groups.push([]);
+      used = 0;
+    }
+    groups.at(-1)!.push(item);
+    used += itemCost;
+  }
+  return groups;
 }
 
 /**
@@ -32,12 +48,20 @@ function estimateTokens(inputs: string[]): number {
 export class RateLimiter {
   private readonly sent: { at: number; tokens: number }[] = [];
   private turn: Promise<void> = Promise.resolve();
+  private closed = false;
+  private readonly stopping = Promise.withResolvers<void>();
   readonly limits: RateLimits;
   private readonly clock: Clock;
 
   constructor(limits: RateLimits, clock: Clock = systemClock) {
     this.limits = limits;
     this.clock = clock;
+  }
+
+  /** Rejects every waiting and later request, so a stopping worker sends nothing more. */
+  close(): void {
+    this.closed = true;
+    this.stopping.resolve();
   }
 
   /** Resolves when a request of `tokens` fits the budgets; the request is then counted. */
@@ -49,6 +73,7 @@ export class RateLimiter {
 
   private async wait(tokens: number): Promise<void> {
     for (;;) {
+      if (this.closed) throw new Error('The embedding rate limiter is closed');
       const now = this.clock.now();
       while (this.sent[0] && this.sent[0].at <= now - windowMs) this.sent.shift();
       const used = this.sent.reduce((sum, request) => sum + request.tokens, 0);
@@ -61,44 +86,21 @@ export class RateLimiter {
       }
       // Something in the window blocks this request; wait until the oldest entry leaves it.
       // oxlint-disable-next-line no-await-in-loop -- waiting is the point
-      await this.clock.sleep(this.sent[0]!.at + windowMs - now);
+      await Promise.race([
+        this.clock.sleep(this.sent[0]!.at + windowMs - now),
+        this.stopping.promise,
+      ]);
     }
   }
 }
 
-/** Splits inputs, in order, into requests whose estimate fits the token budget. */
-function fitting(inputs: string[], budget: number): string[][] {
-  const requests: string[][] = [];
-  let tokens = Infinity;
-  for (const input of inputs) {
-    const cost = estimateTokens([input]);
-    if (tokens + cost > budget) {
-      requests.push([]);
-      tokens = 0;
-    }
-    requests.at(-1)!.push(input);
-    tokens += cost;
-  }
-  return requests;
-}
-
-/**
- * The provider with every embeddings request held to the limiter's budgets first. Inputs whose
- * combined estimate exceeds the token budget are sent as several requests, each within it. A
- * single input estimated above the whole budget goes alone, once the window is empty.
- */
+/** The provider with every embeddings request held to the limiter's budgets first. */
 export function rateLimited(provider: EmbeddingProvider, limiter: RateLimiter): EmbeddingProvider {
   return {
     model: provider.model,
     async embed(inputs, timeoutMs) {
-      const vectors: number[][] = [];
-      for (const request of fitting(inputs, limiter.limits.tokensPerMinute)) {
-        // oxlint-disable-next-line no-await-in-loop -- each request waits for its own permit
-        await limiter.acquire(estimateTokens(request));
-        // oxlint-disable-next-line no-await-in-loop -- see above
-        vectors.push(...(await provider.embed(request, timeoutMs)));
-      }
-      return vectors;
+      await limiter.acquire(estimateTokens(inputs));
+      return provider.embed(inputs, timeoutMs);
     },
   };
 }

@@ -36,6 +36,11 @@ it('reads host, port, TLS, and credentials from a Valkey URL', () => {
   });
 });
 
+it('refuses a Valkey URL that selects a database other than 0', () => {
+  expect(connectionFromUrl('redis://valkey.test/0')).toMatchObject({ useTLS: false });
+  expect(() => connectionFromUrl('redis://valkey.test/2')).toThrow('database');
+});
+
 it('gives each learning version one embed job and drops a repeated enqueue', async () => {
   const queues = open(`test-${randomUUID()}`);
   const learning = { id: randomUUID(), version: 1 };

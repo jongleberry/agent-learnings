@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { EmbeddingProvider } from '../../server/embeddings.mjs';
-import { RateLimiter, rateLimited } from '../../server/rate-limiter.mjs';
+import { RateLimiter, fitting, rateLimited } from '../../server/rate-limiter.mjs';
 
 /** A clock that only moves when the limiter sleeps, recording each wait. */
 function fakeClock() {
@@ -37,15 +37,6 @@ it('holds requests to the per-minute token budget', async () => {
   expect(clock.waits).toEqual([60_000]);
 });
 
-it('lets a request larger than the whole token budget through alone instead of waiting forever', async () => {
-  const clock = fakeClock();
-  const limiter = new RateLimiter({ requestsPerMinute: 100, tokensPerMinute: 1000 }, clock);
-  await limiter.acquire(5000);
-  expect(clock.waits).toEqual([]);
-  await limiter.acquire(1);
-  expect(clock.waits).toEqual([60_000]);
-});
-
 it('serves concurrent callers in arrival order', async () => {
   const clock = fakeClock();
   const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1_000_000 }, clock);
@@ -69,19 +60,36 @@ it('waits for the limiter before every provider request, including one-input ret
   expect(embed).toHaveBeenCalledTimes(2);
 });
 
-it('splits inputs over the token budget into requests that each fit, in order', async () => {
+it('charges a request larger than the whole token budget the full budget instead of waiting forever', async () => {
   const clock = fakeClock();
   const limiter = new RateLimiter({ requestsPerMinute: 100, tokensPerMinute: 1000 }, clock);
-  const embed = vi.fn(async (inputs: string[]) => inputs.map((text) => [text.length]));
-  const limited = rateLimited({ model: 'm', embed }, limiter);
-  // 600 estimated tokens each: together they exceed the budget, so they go a minute apart.
-  const [a, b, huge] = ['a'.repeat(1800), 'b'.repeat(1800), 'c'.repeat(6000)];
-  await expect(limited.embed([a, b], 1000)).resolves.toEqual([[1800], [1800]]);
-  expect(embed.mock.calls.map(([inputs]) => inputs)).toEqual([[a], [b]]);
+  await limiter.acquire(5000);
+  expect(clock.waits).toEqual([]);
+  await limiter.acquire(1);
   expect(clock.waits).toEqual([60_000]);
-  // One input above the whole budget is sent alone, after the window clears.
-  await limited.embed(['d', huge, 'e'], 1000);
-  expect(embed.mock.calls.slice(2).map(([inputs]) => inputs)).toEqual([['d'], [huge], ['e']]);
+});
+
+const length = (text: string) => text.length;
+
+it('groups items in order so each group fits the budget, and sends an oversized item alone', () => {
+  expect(fitting(['aa', 'bb', 'c', 'dddddd', 'e'], length, 5)).toEqual([
+    ['aa', 'bb', 'c'],
+    ['dddddd'],
+    ['e'],
+  ]);
+  expect(fitting([], length, 5)).toEqual([]);
+});
+
+it('rejects waiting and later requests once closed, so a stopping worker sends nothing more', async () => {
+  const limiter = new RateLimiter(
+    { requestsPerMinute: 1, tokensPerMinute: 1000 },
+    { now: () => 0, sleep: () => new Promise(() => undefined) },
+  );
+  await limiter.acquire(1);
+  const waiting = limiter.acquire(1);
+  limiter.close();
+  await expect(waiting).rejects.toThrow('closed');
+  await expect(limiter.acquire(1)).rejects.toThrow('closed');
 });
 
 it('waits on the system clock by default', async () => {

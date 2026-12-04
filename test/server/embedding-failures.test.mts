@@ -33,7 +33,7 @@ const context: JobContext = {
   store: embeddings,
   provider,
   queue,
-  config: { sweepScan: 1000 },
+  config: { sweepScan: 1000, tokensPerMinute: 500_000 },
 };
 
 async function create(title: string) {
@@ -139,6 +139,23 @@ it('lets a transient failure during the one-by-one retry reach the job', async (
     ]),
   ).rejects.toMatchObject({ status: 503 });
   expect(await staleFlags(model, first.id, second.id)).toEqual([true, true]);
+});
+
+it('saves each request before sending the next, so a later failure costs no repeat', async () => {
+  const first = await create('First');
+  const second = await create('Second');
+  // Each learning alone fits a 10-token budget; both together do not, so they go as two requests.
+  const small = { ...context, config: { ...context.config, tokensPerMinute: 10 } };
+  provider.embed
+    .mockImplementationOnce(async (inputs) => inputs.map(() => vector(1)))
+    .mockRejectedValueOnce(new ProviderError('unavailable', 503));
+  const versions = [first, second].map(({ id }) => ({ id, version: 1 }));
+  await expect(embedVersions(small, versions)).rejects.toThrow('unavailable');
+  expect(await embeddedIds()).toEqual([first.id]);
+
+  provider.embed.mockClear();
+  await embedVersions(small, versions);
+  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([['Second\nSecond body']]);
 });
 
 it('sends only unfinished inputs when a job retries after a partial write', async () => {

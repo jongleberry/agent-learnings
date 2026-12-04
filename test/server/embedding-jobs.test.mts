@@ -52,7 +52,7 @@ const context: JobContext = {
   store: scoped,
   provider,
   queue,
-  config: { sweepScan: 1000 },
+  config: { sweepScan: 1000, tokensPerMinute: 500_000 },
 };
 
 beforeAll(async () => {
@@ -171,7 +171,7 @@ it('queues per-item jobs for stale learnings and continues a full page after its
   ).rows;
 
   const result = await sweepPage(
-    { ...context, config: { sweepScan: 1 } },
+    { ...context, config: { sweepScan: 1, tokensPerMinute: 500_000 } },
     { run: 'run-1', after: first.id },
   );
 
@@ -186,7 +186,10 @@ it('queues per-item jobs for stale learnings and continues a full page after its
 
 it('continues a new run with a generated id when the first page is full', async () => {
   await create('Anything');
-  await sweepPage({ ...context, config: { sweepScan: 1 } }, { after: null });
+  await sweepPage(
+    { ...context, config: { sweepScan: 1, tokensPerMinute: 500_000 } },
+    { after: null },
+  );
   expect(queue.enqueueSweepPage).toHaveBeenCalledWith(
     expect.stringMatching(/^[\da-f-]{36}$/),
     expect.any(String),

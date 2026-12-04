@@ -24,6 +24,9 @@ export type SweepJob = z.infer<typeof sweepJobSchema>;
 /** Valkey connection settings from a redis://, rediss://, valkey:// or valkeys:// URL. */
 export function connectionFromUrl(value: string): ConnectionOptions {
   const url = new URL(value);
+  // glide-mq keeps jobs in database 0 and separates them by key prefix.
+  if (!['', '/', '/0'].includes(url.pathname))
+    throw new Error('VALKEY_URL must not select a database other than 0');
   const secure = url.protocol === 'rediss:' || url.protocol === 'valkeys:';
   const username = decodeURIComponent(url.username);
   const password = decodeURIComponent(url.password);
