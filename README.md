@@ -8,7 +8,7 @@ Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a s
 
 Source installs exclude ARMv7 Linux and 32-bit x86 Windows because neither Node.js 26 nor pnpm 12 publishes official binaries for those platforms. See the [Node.js binary targets](https://github.com/nodejs/node/blob/v26.0.0/BUILDING.md#official-binary-platforms-and-toolchains) and [pnpm supported platforms](https://pnpm.io/installation#supported-platforms).
 
-Install the pnpm version pinned in `package.json` and check `pnpm --version` before starting. The `pmOnFail: ignore` setting disables automatic version switching, so a directly invoked pnpm runs the version already on `PATH`.
+Install pnpm and check that `pnpm --version` matches the pin in `package.json` before starting.
 
 Start PostgreSQL, compile the service, and provision a machine token.
 
@@ -56,7 +56,7 @@ Run `pnpm test` with `TEST_DATABASE_URL` pointing at a temporary PostgreSQL 18 d
 
 ### Urgent dependency security fixes
 
-If pnpm's release-age check blocks a security patch, run `pnpm audit --fix=update` from the branch that still locks the vulnerable release. pnpm 12 can update the lockfile and add an exact `package@version` entry to `minimumReleaseAgeExclude` for an advisory's patched version. Review the diff against the advisory. If audit leaves the target advisory open or proposes unrelated fixes, discard the audit-generated changes to `pnpm-lock.yaml` and `pnpm-workspace.yaml` while preserving any edits you had before running audit. Then use the targeted procedure below. A fixed version outside an exact direct dependency pin requires a change to `package.json`.
+If pnpm's release-age check blocks a security patch, start from the branch that still locks the vulnerable release. Before running `pnpm audit --fix=update`, use a clean worktree or save copies of `pnpm-lock.yaml` and `pnpm-workspace.yaml` with any existing edits. pnpm can update the lockfile and add an exact `package@version` entry to `minimumReleaseAgeExclude`. Review the diff against the advisory. If audit leaves the target advisory open or proposes unrelated fixes, restore both files from the clean starting commit or your saved copies before starting the targeted procedure below. A fixed version outside an exact direct dependency pin requires a change to `package.json`.
 
 If a security PR already locks the fixed version, add the exact exception to `pnpm-workspace.yaml`. When applying a patch manually, add the same exception and update the dependency. Set the fixed version in `package.json` for a direct dependency. For a transitive dependency, refresh the lockfile within its parent's supported range or upgrade the parent to a release that admits the fix. In each case, verify the resolved version in `pnpm-lock.yaml` and run a fresh `pnpm install --frozen-lockfile`. Remove the exception once a frozen install passes without it.
 

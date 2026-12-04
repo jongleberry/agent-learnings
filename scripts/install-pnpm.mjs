@@ -1,5 +1,5 @@
-// Verify the pnpm tarball before extraction. Keep the digests with the installer
-// because GitHub needs the application lockfile to have a single YAML document.
+// Installs the pnpm that package.json names as a native executable, after checking the
+// platform package's tarball against the SHA-512 digest that pnpm-lock.yaml records.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -18,22 +18,11 @@ if (process.platform !== 'linux' || !architecture) {
 }
 const name = `@pnpm/exe.linux-${architecture}`;
 
-const integrities = new Map([
-  [
-    '@pnpm/exe.linux-x64@12.26.0',
-    'sha512-MZiMSTkC8buH3EGfkDootc2WvE/5tUzXhrM6hVcCgDWS7WbU7AefjLAp7hEjBw74E88JXglp7d+A0BSbRt91yA==',
-  ],
-  [
-    '@pnpm/exe.linux-arm64@12.26.0',
-    'sha512-UrKGXpcTmvm7S8nEMCcJk0nRq/GtuJU+bhYaXtjQ/9nKT9HEINmMLEZJeli9wfgfgr+cWP1hv4SPhgZAOERX/w==',
-  ],
-  [
-    '@pnpm/exe.linux-ppc64@12.26.0',
-    'sha512-viCV1LiKWKRKG0OXJV0Sgw6kQ5mm2LpAb2oymCSOP6ASM/AY8yBNYCQP9m9kToI7ajhxRNxqG3YZpuSuxs9/3A==',
-  ],
-]);
-const expected = integrities.get(`${name}@${version}`);
-if (!expected) throw new Error(`No pinned integrity for ${name}@${version}`);
+const lockfile = readFileSync('pnpm-lock.yaml', 'utf8');
+const entry = `\n  '${name}@${version}':\n    resolution: {integrity: `;
+const start = lockfile.indexOf(entry);
+if (start === -1) throw new Error(`pnpm-lock.yaml has no integrity for ${name}@${version}`);
+const expected = lockfile.slice(start + entry.length, lockfile.indexOf('}', start + entry.length));
 
 const directory = mkdtempSync(join(tmpdir(), 'pnpm-'));
 try {
@@ -42,8 +31,7 @@ try {
   });
   const tarball = join(directory, `pnpm-exe.linux-${architecture}-${version}.tgz`);
   const actual = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
-  if (actual !== expected)
-    throw new Error(`${name}@${version} does not match its pinned integrity`);
+  if (actual !== expected) throw new Error(`${name}@${version} does not match pnpm-lock.yaml`);
   execFileSync(
     'tar',
     ['-xzf', tarball, '-C', destination, '--strip-components=1', 'package/pnpm'],
