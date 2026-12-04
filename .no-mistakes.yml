@@ -1,5 +1,6 @@
 # Static checks run by `pnpm lint:no-mistakes` and CI. See https://github.com/jongleberry/no-mistakes.
-# After changing a migration, run `pnpm schema:catalog` against a freshly migrated database; CI checks it.
+# The script first reads the schema of the migrated database at DATABASE_URL into
+# server/schema-catalog.json, which is generated and not committed.
 #
 # Every statement the server runs lives in a .sql file under server/sql, so the PostgreSQL rules read
 # those files (`executorNames: []`) instead of following `.query()` calls through TypeScript.
