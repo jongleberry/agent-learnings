@@ -3,8 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '..');
-// Inline links, with or without a title, and reference definitions (`[name]: target`).
-const link = /\]\(<?([^)\s#>]+)>?(?:#[^)\s]*)?(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*<?([^\s#>]+)/gm;
+// Inline links, with or without a title in any delimiter, and reference definitions (`[name]: target`).
+const link =
+  /\]\(<?([^)\s#>]+)>?(?:#[^)\s]*)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)|^\s*\[[^\]]+\]:\s*<?([^\s#>]+)/gm;
 
 function markdownFiles(): string[] {
   const roots = ['docs', 'plugins'].flatMap((directory) =>
@@ -24,4 +25,22 @@ it('points every repository-relative Markdown link at a file that exists', () =>
       .map((target) => `${file.slice(root.length + 1)}: ${target}`),
   );
   expect(broken).toEqual([]);
+});
+
+it('finds the destination of every inline and reference link form', () => {
+  const markdown = [
+    '[a](a.md) [b](b.md "B") [c](c.md \'C\') [d](d.md (D)) [e](<e.md>) [f](f.md#part)',
+    '[ref]: ref.md',
+    '  [angled]: <angled.md#x>',
+  ].join('\n');
+  expect([...markdown.matchAll(link)].map((match) => match[1] ?? match[2])).toEqual([
+    'a.md',
+    'b.md',
+    'c.md',
+    'd.md',
+    'e.md',
+    'f.md',
+    'ref.md',
+    'angled.md',
+  ]);
 });
