@@ -1,0 +1,57 @@
+---
+name: writing-learnings
+description: Use when a task is ending and something cost real time that the next agent would hit again, such as a misleading error, a surprising failure cause, a tool quirk, or a hidden location, or when asked to save, correct, link, or archive a learning in Agent Learnings.
+---
+
+# Writing learnings
+
+Read every applicable `AGENTS.md` first. Repository-local policy overrides these defaults.
+
+At the end of a task, ask: did I learn something the code does not show, that cost me real time, and that the next agent would hit again? If yes, write one learning. If no, write nothing. Do not write mid-task or from a guess; wait until the cause is verified.
+
+## Write a learning for
+
+- A gotcha, or a failure whose cause was not what the error said.
+- A misleading error message and what it actually means.
+- A tool or environment quirk (a flag, a version, a CI step).
+- A pointer to where something actually lives or is configured.
+- A workaround, with the reason it is needed.
+
+## Do not write
+
+- **An invariant, rule, or convention** ("always use X", "never do Y"). A learning is not enforced. Propose the rule where it can be enforced: a lint rule or test if a machine can check it, otherwise `AGENTS.md` or the owning skill. Tell the person which you propose and why.
+- Anything the code, git history, or docs already show.
+- Task status, plans, or session notes.
+- A secret, token, credential, private personal data, or another sensitive detail (such as an internal hostname, a customer's configuration, or unreleased plans). Say where it lives, never its value. This holds for every tool argument, not only the saved learning: keep the value, and names, email addresses, or customer identifiers, out of duplicate-check searches, updates, and links too. With embeddings enabled a query is sent to OpenAI.
+
+| Bad                                                 | Good                                                                                                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Always reuse the idempotency key when retrying"    | "Retries double-charge when the key changes: `charge()` hashes the whole request body, so a refreshed `requestedAt` makes a new key. Pass it unchanged" |
+| "We use pnpm, not npm"                              | "`npm test` in `scripts/` silently skips workspace packages and prints no error; run `pnpm test`"                                                       |
+| "Fixed flaky test, now passing (PR 41)"             | "`retry.test.ts` fails only under `--shard`: it shares port 8080 with `server.test.ts`. Use `PORT=0` or a separate shard"                               |
+| "Config lives in `config/`" (visible from the tree) | "Feature flags are not in `config/`: they load from the `flags` table at boot, so editing `config/flags.yml` has no effect"                             |
+
+## Shape of a learning
+
+- **Title**: states the gotcha, specific enough to find by its symptom.
+- **Markdown**: when it applies, what to do, why, and the evidence (command, error text, commit, or PR). Short.
+- **Paths**: the narrowest files or directories where it applies. Empty only if it holds repository-wide.
+- **Source**: the real `harness`, `model`, and `sessionId`; add `branch`, `pr`, `commit`, and `evidence` when they help.
+
+If what you have is really a rule, stop and propose the rule instead.
+
+## Dedupe before writing
+
+Search the paths you would use and the key terms across the repository (`using-learnings` has the search forms), and `get` plausible matches.
+
+| Situation                                              | Action                                                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| No active learning covers it                           | **Add**. Check the `similar` list in the result.                                                             |
+| Same gotcha, with a correction or better applicability | **Update** the existing one with a change note. Keep its ID.                                                 |
+| Distinct but related                                   | Keep both and **link** them with a reason.                                                                   |
+| Equivalent                                             | Keep the better-supported one, update it if the other adds evidence, **archive** the other with `relatedId`. |
+| Obsolete or no longer safe                             | **Archive** with what changed; link the replacement.                                                         |
+
+Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: run a `text` search, without `paths`, using a few distinctive plain words from the title (not the whole title, since characters such as `-` change the query's meaning), and compare paths and guidance. A `path` search can also find it, including a repository-wide one, but ranking and `limit` can push it off the page, so do not treat an empty `path` result as proof. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
+
+See [tool examples](references/tool-examples.md) for argument shapes and an archive walkthrough.
