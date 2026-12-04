@@ -26,7 +26,8 @@ const versionKey = (learning: LearningVersion) => `${learning.id}:${learning.ver
 
 /**
  * Embeds the current content of the given learning versions in one provider request. A job for a
- * version that is no longer current, or whose learning is archived, does nothing. When the
+ * version that is no longer current, whose learning is archived, or that already has a current
+ * vector from this model (for example one saved before a retried job failed) does nothing. When the
  * provider rejects the request as invalid, the inputs are retried one at a time so a single
  * unembeddable learning is recorded as rejected and does not keep its siblings out of the index.
  */
@@ -36,7 +37,7 @@ export async function embedVersions(
 ): Promise<number> {
   const { store, provider } = context;
   const wanted = new Set(versions.map(versionKey));
-  const rows = await store.inputs([...new Set(versions.map(({ id }) => id))]);
+  const rows = await store.inputs([...new Set(versions.map(({ id }) => id))], provider.model);
   const current = rows.filter((row) => wanted.has(versionKey(row)));
   if (current.length === 0) return 0;
   const write = async (inputs: EmbeddingInput[]) => {

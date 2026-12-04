@@ -5,6 +5,7 @@ import { embedVersions } from '../../server/embedding-jobs.mjs';
 import type { JobContext } from '../../server/embedding-jobs.mjs';
 import { sweepStart } from '../../server/embedding-store.mjs';
 import { ProviderError } from '../../server/embeddings.mjs';
+import { RateLimiter, rateLimited } from '../../server/rate-limiter.mjs';
 import type { EmbeddingProvider } from '../../server/embeddings.mjs';
 import { Store } from '../../server/store.mjs';
 import { ScopedEmbeddingStore } from './scoped-embedding-store.mjs';
@@ -138,6 +139,45 @@ it('lets a transient failure during the one-by-one retry reach the job', async (
     ]),
   ).rejects.toMatchObject({ status: 503 });
   expect(await staleFlags(model, first.id, second.id)).toEqual([true, true]);
+});
+
+it('sends only unfinished inputs when a job retries after a partial write', async () => {
+  const done = await create('Done');
+  const pending = await create('Pending');
+  await embeddings.putEmbeddings(model, [{ id: done.id, version: 1, embedding: vector(1) }]);
+
+  await embedVersions(context, [
+    { id: done.id, version: 1 },
+    { id: pending.id, version: 1 },
+  ]);
+
+  expect(provider.embed.mock.calls.map(([inputs]) => inputs)).toEqual([['Pending\nPending body']]);
+  expect(await embeddedIds()).toEqual([done.id, pending.id].toSorted());
+});
+
+it('waits for a separate permit before each one-input retry after a rejection', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const first = await create('First');
+  const second = await create('Second');
+  const events: string[] = [];
+  const limiter = new RateLimiter({ requestsPerMinute: 100, tokensPerMinute: 1_000_000 });
+  const acquire = limiter.acquire.bind(limiter);
+  vi.spyOn(limiter, 'acquire').mockImplementation(async (tokens) => {
+    events.push('permit');
+    return acquire(tokens);
+  });
+  provider.embed.mockImplementation(async (inputs) => {
+    events.push(`send ${inputs.length}`);
+    if (inputs.length > 1) throw new ProviderError('one input is invalid', 400);
+    return inputs.map(() => vector(1));
+  });
+
+  await embedVersions({ ...context, provider: rateLimited(provider, limiter) }, [
+    { id: first.id, version: 1 },
+    { id: second.id, version: 1 },
+  ]);
+
+  expect(events).toEqual(['permit', 'send 2', 'permit', 'send 1', 'permit', 'send 1']);
 });
 
 it('compares semantic distance only with vectors made by the query model', async () => {

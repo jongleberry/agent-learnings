@@ -32,7 +32,7 @@ function estimateTokens(inputs: string[]): number {
 export class RateLimiter {
   private readonly sent: { at: number; tokens: number }[] = [];
   private turn: Promise<void> = Promise.resolve();
-  private readonly limits: RateLimits;
+  readonly limits: RateLimits;
   private readonly clock: Clock;
 
   constructor(limits: RateLimits, clock: Clock = systemClock) {
@@ -66,13 +66,39 @@ export class RateLimiter {
   }
 }
 
-/** The provider with every embeddings request held to the limiter's budgets first. */
+/** Splits inputs, in order, into requests whose estimate fits the token budget. */
+function fitting(inputs: string[], budget: number): string[][] {
+  const requests: string[][] = [];
+  let tokens = Infinity;
+  for (const input of inputs) {
+    const cost = estimateTokens([input]);
+    if (tokens + cost > budget) {
+      requests.push([]);
+      tokens = 0;
+    }
+    requests.at(-1)!.push(input);
+    tokens += cost;
+  }
+  return requests;
+}
+
+/**
+ * The provider with every embeddings request held to the limiter's budgets first. Inputs whose
+ * combined estimate exceeds the token budget are sent as several requests, each within it. A
+ * single input estimated above the whole budget goes alone, once the window is empty.
+ */
 export function rateLimited(provider: EmbeddingProvider, limiter: RateLimiter): EmbeddingProvider {
   return {
     model: provider.model,
     async embed(inputs, timeoutMs) {
-      await limiter.acquire(estimateTokens(inputs));
-      return provider.embed(inputs, timeoutMs);
+      const vectors: number[][] = [];
+      for (const request of fitting(inputs, limiter.limits.tokensPerMinute)) {
+        // oxlint-disable-next-line no-await-in-loop -- each request waits for its own permit
+        await limiter.acquire(estimateTokens(request));
+        // oxlint-disable-next-line no-await-in-loop -- see above
+        vectors.push(...(await provider.embed(request, timeoutMs)));
+      }
+      return vectors;
     },
   };
 }

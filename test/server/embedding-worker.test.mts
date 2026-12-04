@@ -214,6 +214,26 @@ it('logs a failing maintenance job and keeps running', async () => {
   );
 });
 
+it('removes the poll schedule a Batch API build left in Valkey', async () => {
+  const prefix = `test-${randomUUID()}`;
+  const queues = new EmbeddingQueues(connectionFromUrl(valkeyUrl), prefix);
+  producer = queues;
+  await queues.maintenance.upsertJobScheduler(
+    'batch-poll',
+    { every: 60_000 },
+    { name: 'batch-poll' },
+  );
+  worker = await startEmbeddingWorker({
+    connection: connectionFromUrl(valkeyUrl),
+    prefix,
+    store: new ScopedEmbeddingStore(pool, repository),
+    provider,
+    config: fastConfig,
+  });
+  expect(await queues.maintenance.getJobScheduler('batch-poll')).toBeFalsy();
+  expect(await queues.maintenance.getJobScheduler('sweep')).toBeTruthy();
+});
+
 it('writes missing recurring schedules back while the worker runs, after Valkey loses its state', async () => {
   provider.embed.mockImplementation(async (inputs) => inputs.map(() => vector(1)));
   const queues = await start();

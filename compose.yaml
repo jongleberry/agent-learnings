@@ -32,6 +32,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://agent_learnings:${POSTGRES_PASSWORD:-agent_learnings}@db:5432/agent_learnings}
       VALKEY_URL: redis://valkey:6379
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Must match the worker's, or semantic search finds none of its vectors.
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
       HOST: 0.0.0.0
       PORT: 8787
     depends_on:
@@ -50,8 +52,13 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://agent_learnings:${POSTGRES_PASSWORD:-agent_learnings}@db:5432/agent_learnings}
       VALKEY_URL: redis://valkey:6379
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-4}
+      EMBEDDING_REQUEST_SIZE: ${EMBEDDING_REQUEST_SIZE:-32}
       EMBEDDING_REQUESTS_PER_MINUTE: ${EMBEDDING_REQUESTS_PER_MINUTE:-500}
       EMBEDDING_TOKENS_PER_MINUTE: ${EMBEDDING_TOKENS_PER_MINUTE:-500000}
+      EMBEDDING_SWEEP_INTERVAL_MS: ${EMBEDDING_SWEEP_INTERVAL_MS:-300000}
+      EMBEDDING_SWEEP_SCAN: ${EMBEDDING_SWEEP_SCAN:-1000}
     depends_on:
       db:
         condition: service_healthy

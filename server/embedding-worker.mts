@@ -140,6 +140,8 @@ export async function startEmbeddingWorker(options: {
   }
   try {
     await Promise.all([embedWorker.waitUntilReady(), maintenanceWorker.waitUntilReady()]);
+    // A Valkey kept from a build with the Batch API still holds its poll schedule.
+    await queues.maintenance.removeJobScheduler('batch-poll');
     await writeSchedules(false);
   } catch (error) {
     // A worker without both consumers or its schedules is incomplete: stop so the process can exit.

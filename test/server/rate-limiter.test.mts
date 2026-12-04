@@ -69,6 +69,21 @@ it('waits for the limiter before every provider request, including one-input ret
   expect(embed).toHaveBeenCalledTimes(2);
 });
 
+it('splits inputs over the token budget into requests that each fit, in order', async () => {
+  const clock = fakeClock();
+  const limiter = new RateLimiter({ requestsPerMinute: 100, tokensPerMinute: 1000 }, clock);
+  const embed = vi.fn(async (inputs: string[]) => inputs.map((text) => [text.length]));
+  const limited = rateLimited({ model: 'm', embed }, limiter);
+  // 600 estimated tokens each: together they exceed the budget, so they go a minute apart.
+  const [a, b, huge] = ['a'.repeat(1800), 'b'.repeat(1800), 'c'.repeat(6000)];
+  await expect(limited.embed([a, b], 1000)).resolves.toEqual([[1800], [1800]]);
+  expect(embed.mock.calls.map(([inputs]) => inputs)).toEqual([[a], [b]]);
+  expect(clock.waits).toEqual([60_000]);
+  // One input above the whole budget is sent alone, after the window clears.
+  await limited.embed(['d', huge, 'e'], 1000);
+  expect(embed.mock.calls.slice(2).map(([inputs]) => inputs)).toEqual([['d'], [huge], ['e']]);
+});
+
 it('waits on the system clock by default', async () => {
   vi.useFakeTimers();
   try {

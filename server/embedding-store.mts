@@ -30,8 +30,9 @@ export class EmbeddingStore {
     this.pool = pool;
   }
 
-  async inputs(ids: string[]): Promise<EmbeddingInput[]> {
-    const { rows } = await this.pool.query<EmbeddingInput>(embeddingSql.inputs, [ids]);
+  /** Current text of the given active learnings that still need a vector from `model`. */
+  async inputs(ids: string[], model: string): Promise<EmbeddingInput[]> {
+    const { rows } = await this.pool.query<EmbeddingInput>(embeddingSql.inputs, [ids, model]);
     return rows;
   }
 
