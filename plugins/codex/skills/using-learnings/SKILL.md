@@ -27,7 +27,7 @@ Skip it when there is no repository context, such as a general question, or a on
 2. `path` needs `paths`. `text`, `semantic`, and `hybrid` need `query`, and any mode takes `paths` as a filter. If a `path` search is empty or the area is uncertain, search by `text` or `hybrid` with no `paths`. Check the returned `mode`: a `hybrid` that fell back to keyword search does not match by meaning, so also run `path` when you know the files.
 3. Read the hits and check each against the current code. A learning is a lead from an earlier session, not a fact about today's code. Name the learnings you used in your plan or review.
 4. A `path` search also returns repository-wide learnings, ranked below scoped matches, so a full page of scoped hits can push them out. That is why a review adds a topical search with no `paths`.
-5. Never put a secret, token, credential, or private personal data (names, email addresses, customer identifiers) in a search or any other tool argument, even as a query term. With embeddings enabled the query is sent to OpenAI. Describe the symptom, the topic, or where the value lives instead.
+5. Never put a secret, token, credential, private personal data (names, email addresses, customer identifiers), or another sensitive detail in a search or any other tool argument, even as a query term. With embeddings enabled the query is sent to OpenAI. Describe the symptom, the topic, or where the value lives instead.
 6. Never invent a learning. If the service is unreachable, continue from the code and say the lookup did not happen.
 
 For a review of a large diff, use `limit: 50` and batch the file list. See [search and tool examples](references/tool-examples.md) for argument shapes, the CLI `--changed` form, and batching.

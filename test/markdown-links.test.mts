@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 const root = resolve(import.meta.dirname, '..');
 // Inline links, with or without a title in any delimiter, and reference definitions (`[name]: target`).
 const link =
-  /\]\(<?([^)\s#>]+)>?(?:#[^)\s]*)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)|^\s*\[[^\]]+\]:\s*<?([^\s#>]+)/gm;
+  /\]\(<?([^)\s#>]+)>?(?:#[^)\s]*)?(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\)))?\)|^\s*\[[^\]]+\]:\s*<?([^\s#>]+)/gm;
 
 function markdownFiles(): string[] {
   const roots = ['docs', 'plugins'].flatMap((directory) =>
@@ -30,6 +30,7 @@ it('points every repository-relative Markdown link at a file that exists', () =>
 it('finds the destination of every inline and reference link form', () => {
   const markdown = [
     '[a](a.md) [b](b.md "B") [c](c.md \'C\') [d](d.md (D)) [e](<e.md>) [f](f.md#part)',
+    '[g](g.md \'it\\\'s\') [h](h.md "say \\"hi\\"") [i](i.md (a \\) b))',
     '[ref]: ref.md',
     '  [angled]: <angled.md#x>',
   ].join('\n');
@@ -40,6 +41,9 @@ it('finds the destination of every inline and reference link form', () => {
     'd.md',
     'e.md',
     'f.md',
+    'g.md',
+    'h.md',
+    'i.md',
     'ref.md',
     'angled.md',
   ]);
