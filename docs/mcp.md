@@ -39,7 +39,7 @@ Call `search` with repo-relative paths from the diff. Include both sides of a re
 
 `limit` defaults to 10 and accepts at most 50, and search has no pagination. A search that returns `limit` results may be incomplete: split its paths into smaller searches. Each request also accepts at most 500 paths and a 128 KiB body.
 
-When planning with approximate paths, use directory strings with a trailing `/`. Use `hybrid` with a task description to rank topical matches, and check the returned `mode` so a keyword fallback does not look like a semantic search.
+When planning with approximate paths, use directory strings with a trailing `/`. Use `hybrid` with a task description to rank topical matches, and `exact` (at least 3 characters) for verbatim error text, identifiers, flags, and file names that `text` would stem or split, and check the returned `mode` so a keyword fallback does not look like a semantic search.
 
 ## Archive a duplicate
 

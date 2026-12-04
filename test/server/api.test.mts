@@ -260,6 +260,37 @@ describe('REST contract', () => {
     expect(store.archive).not.toHaveBeenCalled();
   });
 
+  it('trims the query for every mode but exact, and limits it after trimming', async () => {
+    const embed = vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' });
+    const { request, store } = fixture(embed);
+    const endpoint = '/v1/search';
+    const base = { repository: input.repository, query: '  transactions  ' };
+    expect((await request('POST', endpoint, { ...base, mode: 'semantic' })).status).toBe(200);
+    expect(embed).toHaveBeenCalledWith('transactions');
+    expect(store.search).toHaveBeenLastCalledWith(
+      { ...base, query: 'transactions', mode: 'semantic', limit: 10 },
+      { embedding: [1, 2], model: 'test-model' },
+    );
+    expect((await request('POST', endpoint, { ...base, mode: 'exact' })).status).toBe(200);
+    expect(store.search).toHaveBeenLastCalledWith({ ...base, mode: 'exact', limit: 10 });
+    const longest = 'a'.repeat(3000);
+    const text = { repository: input.repository, mode: 'text' };
+    expect((await request('POST', endpoint, { ...text, query: `${longest} ` })).status).toBe(200);
+    expect((await request('POST', endpoint, { ...text, query: `${longest}a` })).status).toBe(400);
+    // Exact mode keeps the spaces, so they count toward its limit.
+    const exact = { repository: input.repository, mode: 'exact', query: `${longest} ` };
+    expect((await request('POST', endpoint, exact)).status).toBe(400);
+    // A path search needs no query, but one it is given must be valid.
+    const paths = { repository: input.repository, mode: 'path', paths: ['src/a.ts'] };
+    expect((await request('POST', endpoint, paths)).status).toBe(200);
+    expect(store.search).toHaveBeenLastCalledWith({ ...paths, limit: 10 });
+    expect((await request('POST', endpoint, { ...paths, query: '   ' })).status).toBe(400);
+    expect((await request('POST', endpoint, { ...paths, query: `${longest}a` })).status).toBe(400);
+    // The limit applies after trimming, however much padding surrounds the query.
+    const padded = { ...text, query: `key${' '.repeat(12_000)}` };
+    expect((await request('POST', endpoint, padded)).status).toBe(200);
+  });
+
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {
     const enabled = fixture(vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' }));
     const disabled = fixture();
@@ -281,6 +312,14 @@ describe('REST contract', () => {
     expect((await enabled.request('POST', endpoint, { ...base, mode: 'semantic' })).status).toBe(
       200,
     );
+    // Exact search matches the literal query: no embedding, even when a provider is configured.
+    const embed = vi.fn();
+    const literal = fixture(embed);
+    expect(
+      await (await literal.request('POST', endpoint, { ...base, mode: 'exact' })).json(),
+    ).toEqual({ results: [item], mode: 'exact' });
+    expect(embed).not.toHaveBeenCalled();
+    expect(literal.store.search).toHaveBeenCalledWith({ ...base, mode: 'exact', limit: 10 });
     const modes = await Promise.all(
       ['path', 'text'].map(async (mode) =>
         (await disabled.request('POST', endpoint, { ...base, mode })).json(),
