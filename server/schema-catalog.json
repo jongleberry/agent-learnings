@@ -2,20 +2,6 @@
   "coverage": "complete",
   "currentDatabase": "agent_learnings",
   "enums": {},
-  "extensions": {
-    "pg_trgm": {
-      "schema": "public",
-      "version": "1.6"
-    },
-    "plpgsql": {
-      "schema": "pg_catalog",
-      "version": "1.0"
-    },
-    "vector": {
-      "schema": "public",
-      "version": "0.8.7"
-    }
-  },
   "formatVersion": 2,
   "functions": {
     "learning_content_hash(title text, markdown text)": {
@@ -325,7 +311,6 @@
       "checkConstraints": {},
       "columns": {
         "learning_id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": null,
@@ -336,7 +321,6 @@
           "ordinalPosition": 1
         },
         "model": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -347,7 +331,6 @@
           "ordinalPosition": 3
         },
         "rejected_at": {
-          "collation": null,
           "comment": null,
           "dataType": "timestamp with time zone",
           "defaultExpression": "now()",
@@ -358,7 +341,6 @@
           "ordinalPosition": 4
         },
         "version": {
-          "collation": null,
           "comment": null,
           "dataType": "integer",
           "defaultExpression": null,
@@ -376,7 +358,6 @@
             "learning_id"
           ],
           "deferrable": false,
-          "definition": "FOREIGN KEY (learning_id) REFERENCES learnings(id) ON DELETE CASCADE",
           "onDelete": "CASCADE",
           "onUpdate": "NO ACTION",
           "referencedColumns": [
@@ -393,7 +374,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX embedding_rejections_pkey ON public.embedding_rejections USING btree (learning_id)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -417,15 +397,9 @@
       "primaryKey": {
         "columns": [
           "learning_id"
-        ],
-        "definition": "PRIMARY KEY (learning_id)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {}
     },
@@ -438,7 +412,6 @@
       },
       "columns": {
         "from_id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": null,
@@ -449,7 +422,6 @@
           "ordinalPosition": 2
         },
         "id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": "uuidv7()",
@@ -460,7 +432,6 @@
           "ordinalPosition": 1
         },
         "machine": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -471,7 +442,6 @@
           "ordinalPosition": 6
         },
         "reason": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -482,7 +452,6 @@
           "ordinalPosition": 4
         },
         "source": {
-          "collation": null,
           "comment": null,
           "dataType": "jsonb",
           "defaultExpression": null,
@@ -493,7 +462,6 @@
           "ordinalPosition": 5
         },
         "to_id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": null,
@@ -511,7 +479,6 @@
             "from_id"
           ],
           "deferrable": false,
-          "definition": "FOREIGN KEY (from_id) REFERENCES learnings(id) ON DELETE CASCADE",
           "onDelete": "CASCADE",
           "onUpdate": "NO ACTION",
           "referencedColumns": [
@@ -525,7 +492,6 @@
             "to_id"
           ],
           "deferrable": false,
-          "definition": "FOREIGN KEY (to_id) REFERENCES learnings(id) ON DELETE CASCADE",
           "onDelete": "CASCADE",
           "onUpdate": "NO ACTION",
           "referencedColumns": [
@@ -542,7 +508,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_links_endpoints_key ON public.learning_links USING btree (from_id, to_id)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -575,7 +540,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_links_pkey ON public.learning_links USING btree (id)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -599,7 +563,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learning_links_to_idx ON public.learning_links USING btree (to_id)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -623,15 +586,9 @@
       "primaryKey": {
         "columns": [
           "id"
-        ],
-        "definition": "PRIMARY KEY (id)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {
         "learning_links_endpoints_key": {
@@ -651,7 +608,6 @@
       },
       "columns": {
         "name": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -662,7 +618,6 @@
           "ordinalPosition": 1
         },
         "token_hash": {
-          "collation": null,
           "comment": null,
           "dataType": "bytea",
           "defaultExpression": null,
@@ -682,7 +637,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_machines_pkey ON public.learning_machines USING btree (name)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": "pg_catalog.\"default\"",
@@ -706,7 +660,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_machines_token_hash_key ON public.learning_machines USING btree (token_hash)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -730,15 +683,9 @@
       "primaryKey": {
         "columns": [
           "name"
-        ],
-        "definition": "PRIMARY KEY (name)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {
         "learning_machines_token_hash_key": {
@@ -752,7 +699,6 @@
       "checkConstraints": {},
       "columns": {
         "created_at": {
-          "collation": null,
           "comment": "When this version was saved; NULL for versions saved before this column existed.",
           "dataType": "timestamp with time zone",
           "defaultExpression": "now()",
@@ -763,7 +709,6 @@
           "ordinalPosition": 4
         },
         "id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": null,
@@ -774,7 +719,6 @@
           "ordinalPosition": 1
         },
         "snapshot": {
-          "collation": null,
           "comment": null,
           "dataType": "jsonb",
           "defaultExpression": null,
@@ -785,7 +729,6 @@
           "ordinalPosition": 3
         },
         "version": {
-          "collation": null,
           "comment": null,
           "dataType": "integer",
           "defaultExpression": null,
@@ -803,7 +746,6 @@
             "id"
           ],
           "deferrable": false,
-          "definition": "FOREIGN KEY (id) REFERENCES learnings(id) ON DELETE CASCADE",
           "onDelete": "CASCADE",
           "onUpdate": "NO ACTION",
           "referencedColumns": [
@@ -820,7 +762,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_revisions_pkey ON public.learning_revisions USING btree (id, version)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -854,15 +795,9 @@
         "columns": [
           "id",
           "version"
-        ],
-        "definition": "PRIMARY KEY (id, version)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {}
     },
@@ -879,7 +814,6 @@
       },
       "columns": {
         "day": {
-          "collation": null,
           "comment": null,
           "dataType": "date",
           "defaultExpression": null,
@@ -890,7 +824,6 @@
           "ordinalPosition": 2
         },
         "learning_id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": null,
@@ -901,7 +834,6 @@
           "ordinalPosition": 1
         },
         "reads": {
-          "collation": null,
           "comment": "Times the learning was fetched by id with GET /v1/learnings/:id.",
           "dataType": "integer",
           "defaultExpression": "0",
@@ -912,7 +844,6 @@
           "ordinalPosition": 4
         },
         "search_hits": {
-          "collation": null,
           "comment": "Times the learning was returned by POST /v1/search; similar suggestions on create are not counted.",
           "dataType": "integer",
           "defaultExpression": "0",
@@ -930,7 +861,6 @@
             "learning_id"
           ],
           "deferrable": false,
-          "definition": "FOREIGN KEY (learning_id) REFERENCES learnings(id) ON DELETE CASCADE",
           "onDelete": "CASCADE",
           "onUpdate": "NO ACTION",
           "referencedColumns": [
@@ -947,7 +877,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learning_usage_daily_pkey ON public.learning_usage_daily USING btree (learning_id, day)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -981,15 +910,9 @@
         "columns": [
           "learning_id",
           "day"
-        ],
-        "definition": "PRIMARY KEY (learning_id, day)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {}
     },
@@ -1006,7 +929,6 @@
       },
       "columns": {
         "archived": {
-          "collation": null,
           "comment": null,
           "dataType": "boolean",
           "defaultExpression": "false",
@@ -1017,7 +939,6 @@
           "ordinalPosition": 8
         },
         "created_at": {
-          "collation": null,
           "comment": "When the first version was saved; NULL for learnings saved before this column existed.",
           "dataType": "timestamp with time zone",
           "defaultExpression": "now()",
@@ -1028,7 +949,6 @@
           "ordinalPosition": 13
         },
         "embedded_at": {
-          "collation": null,
           "comment": "When embedding was written.",
           "dataType": "timestamp with time zone",
           "defaultExpression": null,
@@ -1039,7 +959,6 @@
           "ordinalPosition": 17
         },
         "embedding": {
-          "collation": null,
           "comment": null,
           "dataType": "vector(1536)",
           "defaultExpression": null,
@@ -1050,7 +969,6 @@
           "ordinalPosition": 11
         },
         "embedding_input_hash": {
-          "collation": null,
           "comment": "learning_content_hash of the title and Markdown that were embedded; the sweep re-embeds rows whose content no longer hashes to it.",
           "dataType": "bytea",
           "defaultExpression": null,
@@ -1061,7 +979,6 @@
           "ordinalPosition": 16
         },
         "embedding_model": {
-          "collation": null,
           "comment": "The model that produced embedding; the embedding sweep re-embeds rows made by another model.",
           "dataType": "text",
           "defaultExpression": null,
@@ -1072,7 +989,6 @@
           "ordinalPosition": 15
         },
         "id": {
-          "collation": null,
           "comment": null,
           "dataType": "uuid",
           "defaultExpression": "uuidv7()",
@@ -1083,7 +999,6 @@
           "ordinalPosition": 1
         },
         "machine": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1094,7 +1009,6 @@
           "ordinalPosition": 10
         },
         "markdown": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1105,7 +1019,6 @@
           "ordinalPosition": 5
         },
         "note": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1116,7 +1029,6 @@
           "ordinalPosition": 9
         },
         "paths": {
-          "collation": null,
           "comment": null,
           "dataType": "text[]",
           "defaultExpression": null,
@@ -1127,7 +1039,6 @@
           "ordinalPosition": 3
         },
         "repository": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1138,7 +1049,6 @@
           "ordinalPosition": 2
         },
         "search_document": {
-          "collation": null,
           "comment": null,
           "dataType": "tsvector",
           "defaultExpression": null,
@@ -1149,7 +1059,6 @@
           "ordinalPosition": 12
         },
         "source": {
-          "collation": null,
           "comment": null,
           "dataType": "jsonb",
           "defaultExpression": null,
@@ -1160,7 +1069,6 @@
           "ordinalPosition": 6
         },
         "title": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1171,7 +1079,6 @@
           "ordinalPosition": 4
         },
         "updated_at": {
-          "collation": null,
           "comment": "When the current version was saved; the update and archive queries set it. NULL for learnings not changed since before this column existed.",
           "dataType": "timestamp with time zone",
           "defaultExpression": "now()",
@@ -1182,7 +1089,6 @@
           "ordinalPosition": 14
         },
         "version": {
-          "collation": null,
           "comment": null,
           "dataType": "integer",
           "defaultExpression": "1",
@@ -1202,7 +1108,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learnings_active_id_idx ON public.learnings USING btree (id) WHERE (NOT archived)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -1226,7 +1131,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learnings_active_markdown_trgm_idx ON public.learnings USING gin (markdown gin_trgm_ops) WHERE (NOT archived)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": "pg_catalog.\"default\"",
@@ -1250,7 +1154,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learnings_active_repository_idx ON public.learnings USING btree (repository) WHERE (NOT archived)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": "pg_catalog.\"default\"",
@@ -1274,7 +1177,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learnings_active_text_idx ON public.learnings USING gin (search_document) WHERE (NOT archived)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -1298,7 +1200,6 @@
           "constraintBacked": false,
           "definition": "CREATE INDEX learnings_active_title_trgm_idx ON public.learnings USING gin (title gin_trgm_ops) WHERE (NOT archived)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": "pg_catalog.\"default\"",
@@ -1322,7 +1223,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX learnings_pkey ON public.learnings USING btree (id)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": null,
@@ -1346,15 +1246,9 @@
       "primaryKey": {
         "columns": [
           "id"
-        ],
-        "definition": "PRIMARY KEY (id)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {}
     },
@@ -1362,7 +1256,6 @@
       "checkConstraints": {},
       "columns": {
         "applied_at": {
-          "collation": null,
           "comment": null,
           "dataType": "timestamp with time zone",
           "defaultExpression": "now()",
@@ -1373,7 +1266,6 @@
           "ordinalPosition": 2
         },
         "name": {
-          "collation": null,
           "comment": null,
           "dataType": "text",
           "defaultExpression": null,
@@ -1393,7 +1285,6 @@
           "constraintBacked": true,
           "definition": "CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (name)",
           "immediate": true,
-          "includedColumns": [],
           "keys": [
             {
               "collation": "pg_catalog.\"default\"",
@@ -1417,15 +1308,9 @@
       "primaryKey": {
         "columns": [
           "name"
-        ],
-        "definition": "PRIMARY KEY (name)"
+        ]
       },
       "relationKind": "table",
-      "rowSecurity": {
-        "enabled": false,
-        "forced": false,
-        "policies": {}
-      },
       "triggers": {},
       "uniqueConstraints": {}
     }

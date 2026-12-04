@@ -1,1 +1,4 @@
-{ "singleQuote": true, "ignorePatterns": ["dist/**", "coverage/**", "pnpm-lock.yaml", "server/schema-catalog.json"] }
+{
+  "singleQuote": true,
+  "ignorePatterns": ["dist/**", "coverage/**", "pnpm-lock.yaml", "server/schema-catalog.json"]
+}
