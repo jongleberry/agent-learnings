@@ -238,7 +238,7 @@ it('writes missing recurring schedules back while the worker runs, after Valkey 
   await Promise.all(
     ['sweep', 'batch-poll'].map((name) => queues.maintenance.removeJobScheduler(name)),
   );
-  expect(await schedulers()).toEqual([null, null]);
+  // No check that both are gone: the reconciler can restore them before a read.
   const learning = await create('After the flush');
   const batched = await create('Batched after the flush');
   const batchId = await new EmbeddingStore(pool).reserveBatch(model, [

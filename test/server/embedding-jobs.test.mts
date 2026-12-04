@@ -20,8 +20,10 @@ const embeddings = new EmbeddingStore(pool);
 const model = `test-model-${randomUUID()}`;
 const repository = `test-jobs/${randomUUID()}`;
 const machine = `test-jobs-${randomUUID()}`;
-// Sweeps only this file's learnings, so another file's fixtures are never reserved or submitted.
-const scoped = new ScopedEmbeddingStore(pool, repository);
+// Sweeps this file's learnings and maintains this model's batches only, so another file's fixtures
+// are never reserved, submitted, or released through this file's provider mock. Pruning stays
+// global for the pruning assertion.
+const scoped = new ScopedEmbeddingStore(pool, repository, model, { prunes: true });
 
 const vector = (first: number) => Array.from({ length: 1536 }, (_, index) => (index ? 0 : first));
 

@@ -69,6 +69,12 @@ export async function embedVersions(
     } catch (error) {
       if (!(error instanceof ProviderError && error.rejectedInput)) throw error;
       rejected.push({ id: input.id, version: input.version });
+      // Without this, the only trace of why a learning is missing from semantic search is in PostgreSQL.
+      console.error('Agent Learnings embedding rejected for good', {
+        model: provider.model,
+        id: input.id,
+        version: input.version,
+      });
     }
   }
   await store.rejectVersions(provider.model, rejected);

@@ -114,6 +114,7 @@ afterAll(async () => {
 });
 
 it('saves the valid vector next to a permanently rejected input and skips it until it is edited', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const good = await create('Good');
   const bad = await create('OVERSIZED');
   provider.embed.mockImplementation(async (inputs) => {
@@ -134,6 +135,13 @@ it('saves the valid vector next to a permanently rejected input and skips it unt
     [[good.id, bad.id]],
   );
   expect(rejections.rows).toEqual([{ learning_id: bad.id, version: 1, model }]);
+  // The log names the rejected version and model, never the learning text.
+  expect(log).toHaveBeenCalledWith('Agent Learnings embedding rejected for good', {
+    model,
+    id: bad.id,
+    version: 1,
+  });
+  expect(JSON.stringify(log.mock.calls)).not.toContain('OVERSIZED');
   expect(await staleFlags(model, good.id, bad.id)).toEqual([false, false]);
   // Another model may accept the text, so a model change makes it eligible again.
   expect(await staleFlags(`${model}-next`, bad.id)).toEqual([true]);
@@ -143,6 +151,7 @@ it('saves the valid vector next to a permanently rejected input and skips it unt
 });
 
 it('records a lone rejected input without failing the job', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const bad = await create('OVERSIZED');
   provider.embed.mockRejectedValue(new ProviderError('too long', 400));
   await expect(embedVersions(context, [{ id: bad.id, version: 1 }])).resolves.toBe(0);
@@ -175,6 +184,15 @@ it('keeps a backlog on the direct endpoint when the Batch API is off', async () 
   expect(queue.enqueueEmbeds).toHaveBeenCalledWith([
     expect.objectContaining({ id: learning.id, version: 1 }),
   ]);
+});
+
+it('embeds a batch reserved while the Batch API was on directly once it is off, without uploading it', async () => {
+  const learning = await create('Reserved before opt-out');
+  const batchId = await embeddings.reserveBatch(model, [{ id: learning.id, version: 1 }]);
+  await submitBatch({ ...context, config: { ...context.config, batchApi: false } }, batchId);
+  expect(provider.submitBatch).not.toHaveBeenCalled();
+  await expect(embeddings.batch(batchId)).resolves.toEqual({ status: 'failed', model });
+  expect(queue.enqueueEmbeds).toHaveBeenCalledWith([{ id: learning.id, version: 1 }]);
 });
 
 it('releases a batch reserved under another model without submitting it', async () => {

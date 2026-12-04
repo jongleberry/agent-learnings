@@ -100,7 +100,9 @@ export function openAIEmbeddings(apiKey: string, model: string): EmbeddingProvid
       if (!listed.has_more || !last) return undefined;
       after = last.id;
     }
-    return undefined;
+    // Not proof that no batch exists: creating one now could bill the same inputs twice. The job
+    // fails and retries; the reservation stays until a lookup confirms either outcome.
+    throw new Error(`Could not confirm whether submission ${submissionId} already exists`);
   }
 
   async function uploadBatchFile(requests: BatchRequest[], name: string): Promise<string> {
@@ -164,10 +166,14 @@ export function openAIEmbeddings(apiKey: string, model: string): EmbeddingProvid
         30_000,
       );
       const batch = batchState.parse(await response.json());
-      if (['failed', 'expired', 'cancelled'].includes(batch.status)) {
+      const files = Boolean(batch.output_file_id ?? batch.error_file_id);
+      // An expired or cancelled batch can still carry the results it finished, already billed:
+      // collect them, and only the inputs without a result go back to direct embedding.
+      const ended = ['expired', 'cancelled'].includes(batch.status);
+      if (batch.status === 'failed' || (ended && !files)) {
         return { state: 'failed', reason: batch.status };
       }
-      if (batch.status !== 'completed') return { state: 'pending' };
+      if (batch.status !== 'completed' && !ended) return { state: 'pending' };
       return {
         state: 'completed',
         outputFileId: batch.output_file_id ?? undefined,

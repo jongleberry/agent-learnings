@@ -12,11 +12,18 @@ const writeChunk = 100;
 /**
  * Submits a reserved batch to the provider; does nothing if the batch is already submitted. A batch
  * reserved under another model is released unsent, so the sweep reserves it again under this one.
+ * With the Batch API turned off, the batch is released unsent and its versions are embedded directly.
  */
 export async function submitBatch(context: JobContext, batchId: string): Promise<void> {
-  const { store, provider } = context;
+  const { store, provider, queue, config } = context;
   const batch = await store.batch(batchId);
   if (batch?.status !== 'pending') return;
+  if (!config.batchApi) {
+    // Reserved while the Batch API was on: no learning text goes to OpenAI Files once it is off.
+    // The versions go back to direct embedding; batches already at the provider are still collected.
+    await queue.enqueueEmbeds(await store.resolveBatch(batchId, 'failed'));
+    return;
+  }
   const inputs = batch.model === provider.model ? await store.batchInputs(batchId) : [];
   if (inputs.length === 0) {
     // The model changed, or every reserved version changed or was archived; the sweep finds the current ones.

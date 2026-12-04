@@ -132,9 +132,10 @@ export async function startEmbeddingWorker(options: {
     await queues.close();
   }
   try {
+    await Promise.all([embedWorker.waitUntilReady(), maintenanceWorker.waitUntilReady()]);
     await writeSchedules(false);
   } catch (error) {
-    // A worker without its schedules is incomplete: stop the consumers so the process can exit.
+    // A worker without both consumers or its schedules is incomplete: stop so the process can exit.
     await closeAll();
     throw error;
   }

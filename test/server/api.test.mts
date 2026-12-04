@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApi } from '../../server/api.mjs';
+import { createApi, plainWords } from '../../server/api.mjs';
 import type { Embed } from '../../server/embeddings.mjs';
 import type { Learning, LearningInput } from '../../shared/contracts.mjs';
 
@@ -125,18 +125,15 @@ describe('REST contract', () => {
     expect(embed).not.toHaveBeenCalled();
     expect(store.search).toHaveBeenCalledWith({
       repository: input.repository,
-      query: input.title,
+      query: '"Use" "transactions"',
       mode: 'text',
       limit: 5,
       excludeId: id,
     });
   });
 
-  it('keeps a committed creation available when provider or suggestions fail', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { request, store } = fixture(vi.fn().mockRejectedValue(new Error('offline')));
-    const first = await request('POST', '/v1/learnings', input);
-    expect(await first.json()).toMatchObject({ similarity: 'keyword-only', indexing: 'pending' });
+  it('confirms a committed creation with no suggestions when the suggestion lookup fails', async () => {
+    const { request, store } = fixture();
     store.search.mockRejectedValueOnce(new Error('down'));
     const second = await request('POST', '/v1/learnings', input);
     expect(second.status).toBe(201);
@@ -308,4 +305,11 @@ describe('REST contract', () => {
     expect(await result.json()).toEqual({ error: 'Internal error' });
     expect(log).toHaveBeenCalledWith('Agent Learnings request failed', { name: 'Error' });
   });
+});
+
+it('quotes each word of a title for a keyword search, and drops operators and punctuation', () => {
+  expect(plainWords('Avoid -force or "quoted" pushes')).toBe(
+    '"Avoid" "force" "or" "quoted" "pushes"',
+  );
+  expect(plainWords('--- !!')).toBe('');
 });

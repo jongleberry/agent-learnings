@@ -37,6 +37,14 @@ export interface ApiOptions {
   enqueueEmbed?: ((learning: { id: string; version: number }) => Promise<void>) | undefined;
 }
 
+/**
+ * A saved title as plain search words: each word is quoted, so `-force` or `or` in a title is a
+ * word to match, not a web-search operator. Explicit searches keep the operators.
+ */
+export function plainWords(text: string): string {
+  return (text.match(/[\p{L}\p{N}_]+/gu) ?? []).map((word) => `"${word}"`).join(' ');
+}
+
 export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOptions = {}) {
   /**
    * Hands the saved version to the embedding worker. The write is already committed, so a queue
@@ -115,7 +123,7 @@ export function createApi(store: Persistence, { embed, enqueueEmbed }: ApiOption
       // embeds the saved version asynchronously; search is the only synchronous embedding call.
       const similar = await store.search({
         repository: learning.repository,
-        query: learning.title,
+        query: plainWords(learning.title),
         mode: 'text',
         limit: 5,
         excludeId: learning.id,

@@ -150,19 +150,14 @@ describe('batches', () => {
     ]);
   });
 
-  it('stops the lookup after a bounded number of pages and creates the batch', async () => {
-    const fetch = stubFetch(
-      page(),
-      page(),
-      page(),
-      page(),
-      page(),
-      Response.json({ id: 'file_1' }),
-      Response.json({ id: 'batch_new' }),
-    );
+  it('creates nothing when the bounded lookup ends with more batches unread', async () => {
+    const fetch = stubFetch(page(), page(), page(), page(), page());
     const provider = openAIEmbeddings('fixture-key', model);
-    await expect(provider.submitBatch([], 'submission-3')).resolves.toBe('batch_new');
-    expect(fetch).toHaveBeenCalledTimes(7);
+    // An unread page could hold the accepted batch: creating one now could bill the inputs twice.
+    await expect(provider.submitBatch([], 'submission-3')).rejects.toThrow(
+      'Could not confirm whether submission submission-3 already exists',
+    );
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 
   it('stops the lookup when a page is empty even if the provider reports more', async () => {
@@ -194,6 +189,9 @@ describe('batches', () => {
       Response.json({ status: 'in_progress' }),
       Response.json({ status: 'expired' }),
       Response.json({ status: 'cancelled' }),
+      Response.json({ status: 'failed', output_file_id: 'file_out' }),
+      Response.json({ status: 'expired', output_file_id: 'file_part' }),
+      Response.json({ status: 'cancelled', error_file_id: 'file_err' }),
       Response.json({ status: 'completed', output_file_id: 'file_out', error_file_id: 'file_err' }),
       Response.json({ status: 'completed', output_file_id: null }),
     );
@@ -201,6 +199,18 @@ describe('batches', () => {
     await expect(provider.getBatch('b')).resolves.toEqual({ state: 'pending' });
     await expect(provider.getBatch('b')).resolves.toEqual({ state: 'failed', reason: 'expired' });
     await expect(provider.getBatch('b')).resolves.toEqual({ state: 'failed', reason: 'cancelled' });
+    await expect(provider.getBatch('b')).resolves.toEqual({ state: 'failed', reason: 'failed' });
+    // Results an expired or cancelled batch finished are already billed: collect them.
+    await expect(provider.getBatch('b')).resolves.toEqual({
+      state: 'completed',
+      outputFileId: 'file_part',
+      errorFileId: undefined,
+    });
+    await expect(provider.getBatch('b')).resolves.toEqual({
+      state: 'completed',
+      outputFileId: undefined,
+      errorFileId: 'file_err',
+    });
     await expect(provider.getBatch('b')).resolves.toEqual({
       state: 'completed',
       outputFileId: 'file_out',

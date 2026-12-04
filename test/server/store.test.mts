@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { LearningInput, Source } from '../../shared/contracts.mjs';
 import { EmbeddingStore } from '../../server/embedding-store.mjs';
+import { plainWords } from '../../server/api.mjs';
 import { Store } from '../../server/store.mjs';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -477,5 +478,18 @@ dbTest(
       near.id,
       far.id,
     ]);
+  },
+);
+
+dbTest(
+  'matches a saved title with search operators when its words are quoted',
+  async ({ input, machine, repository }) => {
+    const title = 'Avoid -force pushes';
+    const saved = await store.create(input({ title }), machine);
+    const search = { repository, mode: 'text' as const, limit: 10 };
+    // Parsed as web search, `-force` excludes the learning that contains it.
+    await expect(store.search({ ...search, query: title })).resolves.toEqual([]);
+    const plain = await store.search({ ...search, query: plainWords(title) });
+    expect(plain.map(({ id }) => id)).toEqual([saved.id]);
   },
 );
