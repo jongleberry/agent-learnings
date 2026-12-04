@@ -55,16 +55,22 @@ export const searchSchema = z
     paths: paths.optional(),
     // Not trimmed here: an exact query matches its leading and trailing spaces too. The other
     // modes trim it (searchQuery), and the 3,000-character limit applies after that.
-    query: z.string().min(1).max(12_000).optional(),
+    query: z
+      .string()
+      .optional()
+      .describe(
+        'Required except in path mode. Trimmed, then at most 3,000 characters; exact mode keeps surrounding spaces, counts them, and needs at least 3 characters.',
+      ),
     mode: z.enum(['path', 'text', 'exact', 'semantic', 'hybrid']),
     limit: z.int().min(1).max(50).default(10),
     excludeId: idSchema.optional(),
   })
   .superRefine((input, context) => {
-    if (input.mode === 'path') {
-      if (!input.paths?.length)
-        context.addIssue({ code: 'custom', path: ['paths'], message: 'Supply at least one path' });
-    } else if (!input.query?.trim()) {
+    if (input.mode === 'path' && !input.paths?.length)
+      context.addIssue({ code: 'custom', path: ['paths'], message: 'Supply at least one path' });
+    // A path search needs no query, but one it is given must still be valid.
+    if (input.mode === 'path' && input.query === undefined) return;
+    if (!input.query?.trim()) {
       context.addIssue({ code: 'custom', path: ['query'], message: 'Supply a query' });
     } else if (searchQuery(input.mode, input.query).length > 3000) {
       context.addIssue({

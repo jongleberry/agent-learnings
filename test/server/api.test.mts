@@ -280,10 +280,15 @@ describe('REST contract', () => {
     // Exact mode keeps the spaces, so they count toward its limit.
     const exact = { repository: input.repository, mode: 'exact', query: `${longest} ` };
     expect((await request('POST', endpoint, exact)).status).toBe(400);
-    // A path search needs no query.
+    // A path search needs no query, but one it is given must be valid.
     const paths = { repository: input.repository, mode: 'path', paths: ['src/a.ts'] };
     expect((await request('POST', endpoint, paths)).status).toBe(200);
     expect(store.search).toHaveBeenLastCalledWith({ ...paths, limit: 10 });
+    expect((await request('POST', endpoint, { ...paths, query: '   ' })).status).toBe(400);
+    expect((await request('POST', endpoint, { ...paths, query: `${longest}a` })).status).toBe(400);
+    // The limit applies after trimming, however much padding surrounds the query.
+    const padded = { ...text, query: `key${' '.repeat(12_000)}` };
+    expect((await request('POST', endpoint, padded)).status).toBe(200);
   });
 
   it('keeps the file filter in hybrid search and degrades only hybrid to text', async () => {

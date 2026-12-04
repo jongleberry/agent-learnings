@@ -2,7 +2,7 @@
 
 Share repository lessons between coding agents. Search before planning or reviewing, and save verified gotchas with the files they apply to and the evidence behind them.
 
-Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with the pgvector and pg_trgm extensions. The Compose database image ships both, and `migrate` creates them. On another server, install pg_trgm (part of PostgreSQL contrib) first, or have a superuser run `CREATE EXTENSION pg_trgm` in the database if the migrating role cannot create extensions.
+Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with the pgvector and pg_trgm extensions. The Compose database image ships both, and `migrate` creates them. On another server, install the PostgreSQL contrib package if the pg_trgm extension files are missing. If the migrating role cannot create the extension, have a privileged role run `CREATE EXTENSION pg_trgm` in the target database before running `migrate`.
 
 ## Run locally
 
