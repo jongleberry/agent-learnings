@@ -7,10 +7,10 @@ import {
   idSchema,
   learningInputSchema,
   linkSchema,
-  searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
+import { isMaintenanceSearch, searchSchema } from '../shared/search-contract.mjs';
 import type { Learning, LearningSummary } from '../shared/responses.mjs';
 import { parseBody, requireLearning } from './api-support.mjs';
 import type { ApiEnv } from './api-support.mjs';
@@ -192,8 +192,9 @@ export function createApi(
     return context.json({ linked }, 201);
   });
   app.post('/v1/search', async (context) => {
-    const response = await searchPage(store, embed, await parseBody(context, searchSchema));
-    await recordUsage('search', response.results);
+    const input = await parseBody(context, searchSchema);
+    const response = await searchPage(store, embed, input);
+    if (!isMaintenanceSearch(input)) await recordUsage('search', response.results);
     return context.json(response);
   });
   app.post('/v1/stale-paths', async (context) => {

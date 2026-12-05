@@ -49,6 +49,22 @@ Archive the newer or weaker record. `relatedId` is the learning you keep.
 }
 ```
 
+## Review unused learnings
+
+Search for learnings with no use since a date, least used first, and follow `nextCursor`. This search counts no search hits. `get` each result and archive only what no longer applies.
+
+```json
+{
+  "input": {
+    "repository": "example/payments",
+    "unusedSince": "2026-09-01",
+    "maxSearchHits": 0,
+    "order": "leastUsed",
+    "limit": 20
+  }
+}
+```
+
 ## Link two related learnings
 
 If the other record covers a separate cause, such as a timeout setting that interacts with retries, keep both: `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` to see how a disputed learning changed.

@@ -6,10 +6,10 @@ import {
   archiveSchema,
   learningInputSchema,
   linkSchema,
-  searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
+import { searchSchema } from '../shared/search-contract.mjs';
 import { operate } from './cli-api.mjs';
 
 function createMcpServer(env: NodeJS.ProcessEnv): McpServer {

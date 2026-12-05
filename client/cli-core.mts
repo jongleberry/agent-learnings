@@ -20,7 +20,8 @@ Commands:
 
 JSON is an object matching the API contract. The CLI reads no git state: pass
 repository paths in the JSON, a learning's branch, and a pull request or commit in its source. A
-search covers the default branch unless it passes branches. Set AGENT_LEARNINGS_URL and
+search covers the default branch unless it passes branches. A search with unusedSince,
+maxSearchHits, maxReads, or order "leastUsed" reviews usage and counts no search hits. Set AGENT_LEARNINGS_URL and
 AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
 
 prune only reports: it reads the repository's file list from stdin, one path per line, and
