@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { runCli } from '../../client/cli-core.mjs';
 
 const env = { AGENT_LEARNINGS_URL: 'http://example.test/', AGENT_LEARNINGS_TOKEN: 'secret' };
@@ -28,6 +29,20 @@ describe('CLI arguments', () => {
     );
     fetch.mockResolvedValueOnce(new Response('denied', { status: 403 }));
     await expect(runCli(['get', 'a'], env)).rejects.toThrow('403');
+  });
+
+  it('sends the JSON argument as the request body, after the id when a command takes one', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    const body = (call: number) => JSON.parse(z.string().parse(fetch.mock.calls[call]![1].body));
+    await runCli(['search', '{"repository":"Owner/Repo","paths":["a.ts"]}'], env);
+    expect(fetch.mock.calls[0]![0]).toBe('http://example.test/v1/search');
+    expect(body(0)).toMatchObject({ repository: 'owner/repo', paths: ['/a.ts'] });
+    const id = '018f164f-2e8e-7fff-b000-000000000001';
+    const source = { harness: 'codex', model: 'sol', sessionId: 's' };
+    await runCli(['archive', id, JSON.stringify({ version: 1, note: 'Gone', source })], env);
+    expect(fetch.mock.calls[1]![0]).toBe(`http://example.test/v1/learnings/${id}/archive`);
+    expect(body(1)).toEqual({ version: 1, note: 'Gone', source });
   });
 });
 

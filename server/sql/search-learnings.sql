@@ -74,9 +74,9 @@ WITH request AS (
 ), positioned AS (
   SELECT id, updated_at, matched_paths, distance, uses, last_day,
     CASE WHEN text_rank IS NOT NULL
-      THEN row_number() OVER (ORDER BY text_rank DESC, id DESC)
+      THEN rank() OVER (ORDER BY text_rank DESC)
     END AS text_position,
-    row_number() OVER (ORDER BY distance ASC NULLS LAST, id DESC) AS semantic_position
+    rank() OVER (ORDER BY distance ASC NULLS LAST) AS semantic_position
   FROM signals
 ), ranked AS (
   SELECT id, matched_paths,

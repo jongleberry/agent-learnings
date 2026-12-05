@@ -105,6 +105,24 @@ describe('REST contract', () => {
     expect(custom.store.update).not.toHaveBeenCalled();
   });
 
+  it('counts the hard limits in characters, not UTF-16 code units', async () => {
+    const hard = fixture(undefined, { title: 1000, description: 4000 });
+    // One family emoji is one character and eight UTF-16 code units.
+    const title = (length: number) =>
+      hard.request('POST', '/v1/learnings', { ...input, title: '👨‍👩‍👧'.repeat(length) });
+    expect((await title(1000)).status).toBe(201);
+    const over = await title(1001);
+    expect(over.status).toBe(400);
+    expect(await over.json()).toEqual({
+      error: 'Invalid request',
+      issues: [{ path: ['title'], message: 'Use at most 1000 characters' }],
+    });
+    const description = (length: number) =>
+      hard.request('POST', '/v1/learnings', { ...input, description: '😀'.repeat(length) });
+    expect((await description(4000)).status).toBe(201);
+    expect((await description(4001)).status).toBe(400);
+  });
+
   it('returns suggestions, excludes the created ID and attributes the authenticated machine', async () => {
     const embed = vi.fn().mockResolvedValue({ embedding: [1, 2], model: 'test-model' });
     const { request, store, enqueueEmbed } = fixture(embed);

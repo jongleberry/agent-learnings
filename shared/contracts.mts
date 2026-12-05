@@ -73,6 +73,14 @@ const sourceSchema = z.strictObject({
  */
 export const hardLimits = { title: 1000, description: 4000 } as const;
 
+/** Trimmed, non-empty text of at most `limit` characters, counted as `characters` counts them. */
+const capped = (limit: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => characters(value) <= limit, `Use at most ${limit} characters`);
+
 export const learningInputSchema = z.strictObject({
   repository: repo,
   paths: z
@@ -80,13 +88,10 @@ export const learningInputSchema = z.strictObject({
     .min(1)
     .max(500)
     .describe('Root-anchored scopes; use ["/"] for guidance that applies to the whole repository.'),
-  title: z.string().trim().min(1).max(hardLimits.title),
-  description: z
-    .string()
-    .trim()
-    .min(1)
-    .max(hardLimits.description)
-    .describe('A short summary that search returns in place of the Markdown.'),
+  title: capped(hardLimits.title),
+  description: capped(hardLimits.description).describe(
+    'A short summary that search returns in place of the Markdown.',
+  ),
   markdown: z
     .string()
     .min(1)

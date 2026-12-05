@@ -36,7 +36,7 @@ export interface QueryEmbedding {
   model: string;
 }
 
-/** The query embedder the API uses for semantic and hybrid search. */
+/** The query embedder the API uses for `semanticSearch` ranking. */
 export type Embed = (text: string) => Promise<QueryEmbedding>;
 
 /** Log fields that identify a failure without carrying secrets, content, or the request body. */

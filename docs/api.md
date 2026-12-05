@@ -142,13 +142,13 @@ A learning input supplies `repository`, `paths`, `title`, `description`, `markdo
 
 ## Errors and recovery
 
-| Status       | What to do                                                                                                                                                        |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`        | Check the UUIDs, JSON, and field names. Validation failures can include `issues` with field paths and messages.                                                   |
-| `401`        | Verify that the bearer token is present and current.                                                                                                              |
-| `404`        | Check the route or ID. For links, also check whether the pair is already linked in that direction.                                                                |
-| `409`        | Read the current learning and any related ID before retrying an update or archive. A stale version, archived record, or missing record can produce this response. |
-| `413`, `415` | Reduce the request body or use `application/json`.                                                                                                                |
-| `500`, `503` | Check the service. For semantic search, retry in `text` or `path` mode. For a write with an uncertain outcome, read or search first.                              |
+| Status       | What to do                                                                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`        | Check the UUIDs, JSON, and field names. Validation failures can include `issues` with field paths and messages.                                                                                             |
+| `401`        | Verify that the bearer token is present and current.                                                                                                                                                        |
+| `404`        | Check the route or ID. For links, also check whether the pair is already linked in that direction.                                                                                                          |
+| `409`        | Read the current learning and any related ID before retrying an update or archive. A stale version, archived record, or missing record can produce this response.                                           |
+| `413`, `415` | Reduce the request body or use `application/json`.                                                                                                                                                          |
+| `500`, `503` | Check the service. For a search, start again without `semanticSearch` and without `cursor`; a cursor only continues the search that issued it. For a write with an uncertain outcome, read or search first. |
 
 See the [MCP reference](mcp.md) for equivalent tool calls.

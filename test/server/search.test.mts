@@ -250,6 +250,25 @@ searchTest(
 );
 
 searchTest(
+  'breaks a tie in text or semantic rank by specificity, not by id',
+  async ({ repository, add, embed }) => {
+    // Same text and same vector, so both signals tie. The whole-repository learning is newer.
+    const specific = await add('Queue retries', { paths: ['/src/a.ts'] });
+    const general = await add('Queue retries');
+    const paths = ['/src/a.ts'];
+    const byText = await store.search({ repository, paths, textSearch: 'queue' });
+    expect(byText.results.map(({ id }) => id)).toEqual([specific.id, general.id]);
+    await embed(specific.id, vector(1));
+    await embed(general.id, vector(1));
+    const byMeaning = await store.search(
+      { repository, paths, semanticSearch: 'retry' },
+      queryEmbedding(vector(1)),
+    );
+    expect(byMeaning.results.map(({ id }) => id)).toEqual([specific.id, general.id]);
+  },
+);
+
+searchTest(
   'searches active or archived learnings and skips excluded ids',
   async ({ repository, add, titles }) => {
     const kept = await add('Kept');

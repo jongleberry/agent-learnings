@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-12-05: stale-update grader checks paths, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made.
+- Grader: `behavior-update-stale/updated` now also requires the update's `paths` to name `/src/boot/`, `/src/boot/load-flags.ts`, or a glob under `/src/boot/` that matches the file (such as `/src/boot/*.ts`). An update that corrected the text but kept the old `/src/config/` scope passed before, and a path search on the moved file would still miss the learning. Not comparable with an earlier result for this case; none exists.
+- `cases.csv`: the `behavior-update-stale` row names the path check. The `behavior-search-before-plan` row says `semanticSearch` and `paths` instead of the removed hybrid mode; its graders are unchanged.
+- The heading of the 2026-12-04 "trigger wording" entry now counts its seven cases.
+
 ## 2026-12-05: mocks and branch graders match the merged contract, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made.
@@ -34,9 +41,9 @@ Newest first.
 ## 2026-12-04: no git access in the CLI, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made.
-- The CLI's `search --changed` and `--base` flags are gone: the service and its clients read no git state. `using-learnings` says the agent passes the repository, paths, and any branch or commit, and that a review searches the changed files it is reviewing. Its tool examples list the files with `git diff --name-status` run by the agent. `behavior-review-paths` already grades `paths` in the MCP call, so its graders are unchanged; its score may move, since the skill no longer names the CLI form.
+- The CLI's `search --changed` and `--base` flags are gone: the service and its clients read no git state. `using-learnings` says a search takes the repository and the paths the agent chooses, never a branch or commit (#26 later added `branches`), and that a review searches the changed files it is reviewing. Its tool examples list the files with `git diff --name-status` run by the agent. `behavior-review-paths` already grades `paths` in the MCP call, so its graders are unchanged; its score may move, since the skill no longer names the CLI form.
 
-## 2026-12-04: trigger wording and three cases, not run
+## 2026-12-04: trigger wording, maintenance rules, and seven cases, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
 - Skills: `using-learnings` now triggers when the agent is about to write a plan, edit code, or review a diff or PR, or hits a confusing test, build, or CI failure. It says to load alongside planning, debugging, or review skills, and ends with a "Before your final summary" step that points to `writing-learnings`. `writing-learnings` now triggers when the agent is about to write its final summary or handoff and the work hit a surprise. Every `trigger-*` case may move, so none is comparable with an earlier entry; none has one yet.

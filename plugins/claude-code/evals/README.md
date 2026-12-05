@@ -27,7 +27,7 @@ Not applicable yet. When a run is recorded: with 3 attempts per arm, one attempt
 - The real service: the backend is a static mock (`mocks/agent-learnings/`), so search relevance, similarity, and version conflicts are not exercised.
 - The skill split itself: the harness compares with and without the plugin only. To compare the old `agent-learnings` skill with the split skills, copy this suite into a checkout of the base commit's plugin (`plugins/claude-code/evals/`; that checkout has no suite of its own), then run the same command with the same `--model`, `--judge-model`, mocks, and runner once in each checkout, each with its own `--output-dir`, in the same session. Compare the plugin-enabled results in the two `aggregate-result.json` files. The trigger graders accept the old name `agent-learnings` as well as the new names, so both variants are scored by the same cases. A run of the base variant with this suite measures the old skill against the new cases (for example, it has no separate recording skill), not the old skill's own expectations.
 - The Codex plugin: its skill files are byte-identical copies (checked by `test/plugins/skills.test.mts`), but the harness here runs Claude Code only.
-- Behavior in a real repository: prompts carry the facts inline, and no scaffold repo is used.
+- Behavior in a real repository: prompts carry the facts inline. Only `behavior-verify-hit` writes one fixture file (`--scaffold`); no full repository is scaffolded.
 
 ## How to run it
 
