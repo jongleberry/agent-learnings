@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { operate } from './cli-api.mjs';
 import { readFileList } from './file-list.mjs';
 import type { FileListInput } from './file-list.mjs';
+import { packageVersion } from './package-version.mjs';
 
 const help = `Usage: agent-learnings <command> [id] [JSON]
 
@@ -17,6 +18,7 @@ Commands:
   link ID JSON          Link two learnings
   mcp                   Run the MCP stdio server
   --help                Show this help
+  --version             Show the installed version
 
 JSON is the inner object of the API contract (docs/api.md), passed as one argument.
 Set AGENT_LEARNINGS_URL and AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
@@ -56,6 +58,7 @@ export async function runCli(
   stdin: FileListInput = process.stdin,
 ): Promise<string | undefined> {
   if (args.length === 0 || args[0] === '--help' || args[0] === '-h') return help;
+  if (args[0] === '--version' || args[0] === '-v') return packageVersion();
   const command = args[0]!;
   const rest = args.slice(1);
   if (command === 'mcp') {

@@ -11,6 +11,7 @@ import {
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
 import { searchSchema } from '../shared/search-contract.mjs';
 import { operate } from './cli-api.mjs';
+import { packageVersion } from './package-version.mjs';
 
 /** What every client needs to call any tool correctly; each tool's description adds its own. */
 const serverInstructions = [
@@ -27,7 +28,7 @@ const learningId = z.string().min(1).describe('The learning id.');
 
 function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
   const server = new McpServer(
-    { name: 'agent-learnings', version: '1.0.0' },
+    { name: 'agent-learnings', version: packageVersion() },
     { instructions: serverInstructions },
   );
   const result = async (operation: string, id?: string, input?: unknown) => {
