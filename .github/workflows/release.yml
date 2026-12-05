@@ -1,0 +1,163 @@
+name: Release
+
+# Start from the Actions tab. One run bumps the version, pushes the commit and tag to main,
+# publishes that commit to npm through trusted publishing (OIDC, no npm token), then creates the
+# GitHub release. If a later job fails, use "Re-run failed jobs": starting a new run bumps again.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to bump
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check, bump, and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
+      version: ${{ steps.bump.outputs.version }}
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+        env:
+          POSTGRES_USER: agent
+          POSTGRES_PASSWORD: local_ci
+          POSTGRES_DB: voucha_tmp_agent_learnings_release
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agent -d voucha_tmp_agent_learnings_release"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:9@sha256:169567d6288e5f08aa141847c0c3e0864a32e727682ca6f052a20567c7103ef8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://agent:local_ci@127.0.0.1:5432/voucha_tmp_agent_learnings_release
+      TEST_VALKEY_URL: redis://127.0.0.1:6379
+    steps:
+      - name: Check RELEASE_TOKEN is set
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::The RELEASE_TOKEN secret is not set. It must be a token whose owner may bypass the main ruleset."
+            exit 1
+          fi
+      # Release main, whichever branch the run was started on. The stored token makes the push.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - id: bump
+        name: Bump the version, commit, tag, and push
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm version "$BUMP" --no-git-tag-version --ignore-scripts
+          version="$(node -p "require('./package.json').version")"
+          # The plugin manifests ship in the package and carry the same version.
+          for manifest in plugins/claude-code/.claude-plugin/plugin.json plugins/codex/.codex-plugin/plugin.json; do
+            VERSION="$version" node -e '
+              const fs = require("node:fs");
+              const file = process.argv[1];
+              const text = fs.readFileSync(file, "utf8");
+              const next = text.replace(/"version": "[^"]*"/, "\"version\": " + JSON.stringify(process.env.VERSION));
+              if (next === text) throw new Error("No version to bump in " + file);
+              fs.writeFileSync(file, next);
+            ' "$manifest"
+          done
+          git commit --all --message "Release v$version"
+          git tag --annotate "v$version" --message "v$version"
+          git push --atomic origin HEAD:main "v$version"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish to npm
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The pushed commit by SHA, never the branch: main may have moved since the bump.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Publish with trusted publishing
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Trusted publishing needs npm 11.5.1 or newer; an older npm sends no OIDC credential.
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1))))
+              throw new Error("npm " + process.argv[1] + " cannot publish with OIDC; 11.5.1 or newer is needed");
+          ' "$(npm --version)"
+          # A re-run after a publish that succeeded must not fail on the existing version.
+          if npm view "agent-learnings@$VERSION" version >/dev/null 2>&1; then
+            echo "agent-learnings@$VERSION is already on npm"
+            exit 0
+          fi
+          npm publish --access public
+
+  github-release:
+    name: Create the GitHub release
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists"
+            exit 0
+          fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "v$VERSION"
