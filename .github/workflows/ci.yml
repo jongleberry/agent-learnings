@@ -130,7 +130,8 @@ jobs:
             http://127.0.0.1:8799/v1/search | jq -e --arg id "$id" '[.results[].id] == [$id]'
           cli="$RUNNER_TEMP/installed/dist/client/cli.mjs"
           export AGENT_LEARNINGS_URL=http://127.0.0.1:8799 AGENT_LEARNINGS_TOKEN="$token"
-          node "$cli" --help | grep -q 'Usage: agent-learnings'
+          # Run the CLI directly: the build marks it executable, so a link to a built copy works.
+          "$cli" --help | grep -q 'Usage: agent-learnings'
           node "$cli" get "$id" | jq -e --arg id "$id" '.id == $id'
           # The MCP server is loaded lazily, so complete an initialize handshake through the packed CLI.
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' |

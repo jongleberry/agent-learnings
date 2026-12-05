@@ -15,7 +15,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node --input-type=module -e \"import { cpSync } from 'node:fs'; cpSync('server/sql', 'dist/server/sql', { recursive: true })\"",
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node --input-type=module -e \"import { chmodSync, cpSync } from 'node:fs'; cpSync('server/sql', 'dist/server/sql', { recursive: true }); chmodSync('dist/client/cli.mjs', 0o755)\"",
     "start": "node dist/server/server.mjs",
     "test": "vitest run --coverage",
     "format": "oxfmt --check",
