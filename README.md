@@ -88,7 +88,7 @@ This lockfile procedure covers source and container installs. To deliver a trans
 
 Run the Release workflow from the Actions tab and pick `patch`, `minor`, or `major`. It runs the lint and tests, bumps the version in `package.json` and both plugin manifests, pushes that commit and its tag to `main`, publishes that commit to npm with trusted publishing (no npm token), and then creates the GitHub release. Do not change `version` by hand in a pull request. If publishing or the GitHub release fails, open the run and use "Re-run failed jobs": starting a new run would bump the version again and leave a tag with nothing published.
 
-The push uses the `RELEASE_TOKEN` repository secret: a fine-grained token for this repository with Contents read and write, owned by someone on the `main` ruleset's bypass list. npm trusts `release.yml` in this repository as the package's publisher; renaming the workflow file breaks publishing until the trusted publisher on npmjs.com is updated.
+The push uses the organization's `RELEASE_TOKEN` secret, a token whose owner must be on the bypass list of the `main` ruleset: otherwise the push is rejected because the bump commit has not passed the required checks. npm trusts `release.yml` in this repository as the package's publisher; renaming the workflow file breaks publishing until the trusted publisher on npmjs.com is updated.
 
 ## License
 

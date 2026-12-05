@@ -61,7 +61,7 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           if [ -z "$RELEASE_TOKEN" ]; then
-            echo "::error::The RELEASE_TOKEN secret is not set. It must be a token whose owner may bypass the main ruleset."
+            echo "::error::The organization RELEASE_TOKEN secret is not available to this repository. It must be a token whose owner may bypass the main ruleset."
             exit 1
           fi
       # Release main, whichever branch the run was started on. The stored token makes the push.
