@@ -1,6 +1,6 @@
 ---
 name: writing-learnings
-description: Use when you are about to write your final summary or handoff and the work hit a surprise the code does not show, such as an error whose real cause differed from its message, a command or flag that took several tries, a tool quirk, or a hidden location, and when asked to save, correct, link, or archive a learning in Agent Learnings.
+description: Use when you are about to write your final summary or handoff and the work hit a surprise the code does not show (an error whose real cause differed from its message, a command that took several tries, a quirk, a hidden location), when a learning you read is wrong or your change made it obsolete, or when asked to save, correct, link, or archive one.
 ---
 
 # Writing learnings
@@ -40,6 +40,15 @@ Before your final summary or handoff, ask: did I learn something the code does n
 - **Source**: the real `harness`, `model`, and `sessionId`; add `branch`, `pr`, `commit`, and `evidence` when they help.
 
 If what you have is really a rule, stop and propose the rule instead.
+
+## Maintain what you read
+
+A learning you read during the task is yours to fix when the task shows it is off:
+
+- **Wrong or outdated** (a moved file, a changed flag, a different cause): `get` it, then **update** it with the correction and a `note` saying what you verified. Keep its ID.
+- **Made obsolete by your change** (you fixed the bug it warns about, or removed the code): **archive** it with a `note` naming the change (commit or PR). Set `relatedId` if a newer learning replaces it.
+- **Two learnings with one cause**, or one that explains the other: **link** them with a reason. Keep distinct gotchas separate.
+- **Unsure**: change nothing, and say in your summary what looked off.
 
 ## Dedupe before writing
 

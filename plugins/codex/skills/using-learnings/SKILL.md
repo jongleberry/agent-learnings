@@ -25,7 +25,7 @@ Skip it when there is no repository context, such as a general question, or a on
 
 1. Use the repository identifier the project already uses (`owner/name`). Paths are read from the repository root: `src/a.ts` and `/src/a.ts` are the same file, and a trailing `/` names a folder. `paths` finds learnings for those files and folders, the folders above them, and the whole repository (`/`).
 2. Every filter narrows the result: `paths`, `contains` (verbatim text, at least 3 characters), and `textSearch` (stemmed words). `semanticSearch` only ranks; it never removes a result. Check the returned `ranking`: without `semantic`, the order does not reflect meaning, so also search by `paths` when you know the files.
-3. Results show each learning's `description`, not its Markdown. `get` the ones that apply, check each against the current code, and name the learnings you used in your plan or review. A learning is a lead from an earlier session, not a fact about today's code.
+3. Results show each learning's `description`, not its Markdown. `get` the ones that apply, check each against the current code, and name the learnings you used in your plan or review. A learning is a lead from an earlier session, not a fact about today's code. If a hit is wrong or outdated against the code, or your change removes the gotcha it describes, load `writing-learnings` and update or archive it. If two hits describe one cause, link them.
 4. A non-null `nextCursor` means more learnings match. Narrow the search before paging: add `textSearch` or `contains`, or search fewer paths. Archive a learning that no longer applies (see `writing-learnings`) instead of reading past it every time.
 5. Never put a secret, token, credential, private personal data (names, email addresses, customer identifiers), or another sensitive detail in a search or any other tool argument. With embeddings enabled, `semanticSearch` is sent to OpenAI. Describe the symptom, the topic, or where the value lives instead.
 6. Never invent a learning. If the service is unreachable, continue from the code and say the lookup did not happen.
@@ -34,4 +34,4 @@ See [search and tool examples](references/tool-examples.md) for argument shapes,
 
 ## Before your final summary
 
-Before you write the summary or handoff, ask: did something cost real time that the code does not show, such as an error whose cause differed from its message, or a command that took several tries? If yes, load `writing-learnings` and record it. If no, record nothing.
+Before you write the summary or handoff, ask: did something cost real time that the code does not show, such as an error whose cause differed from its message, or a command that took several tries? If yes, load `writing-learnings` and record it. If no, record nothing. Also load it if your change made a learning you read obsolete, or showed that one is wrong.
