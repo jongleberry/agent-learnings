@@ -25,9 +25,13 @@ MCP tool names may carry a client prefix. Successful results are under `structur
 
 The result is `{learning, similar, similarity}`. Read each `similar` entry before deciding to keep your new learning.
 
+## Branch learning
+
+On an unmerged branch, add with `"branch": "<branch>"` and `source.pr`, `source.commit`, then `link` it to the default-branch learning it amends. `promoting-learnings` promotes it after the merge.
+
 ## Update
 
-Read the current version with `get` first. The update takes the complete learning plus `version` and `note`: `{id, input: {repository, paths, title, description, markdown, source, version, note}}`. Keep the fields you want to keep.
+Read the current version with `get` first. The update takes the complete learning plus `version` and `note`: `{id, input: {repository, paths, title, description, markdown, source, branch, version, note}}`. Keep the fields you want to keep.
 
 ## Archive a duplicate
 

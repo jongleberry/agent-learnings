@@ -45,6 +45,7 @@ async function create(title: string) {
       description: `${title} summary`,
       markdown: `${title} body`,
       source: { harness: 'codex', model: 'Sol', sessionId: 'failures' },
+      branch: null,
     },
     machine,
   );

@@ -1,7 +1,7 @@
 import { HTTPException } from 'hono/http-exception';
 import type { Context } from 'hono';
 import type { z } from 'zod';
-import type { Learning } from '../shared/contracts.mjs';
+import type { Learning } from '../shared/responses.mjs';
 
 export type ApiEnv = { Variables: { machine: string } };
 

@@ -39,13 +39,26 @@ const requestedPath = rootPath.refine(
   'Search paths name files or folders; use exactPaths to find a glob scope',
 );
 
+/** A Git branch name as an agent passes it: case is kept, and no whitespace or control characters. */
+const branchName = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine(
+    (value) =>
+      Array.from(value).every((character) => {
+        const code = character.charCodeAt(0);
+        return code > 32 && code !== 127 && !/\s/u.test(character);
+      }),
+    'A branch name has no whitespace or control characters',
+  );
+
 export const idSchema = z.uuid();
 const note = z.string().trim().min(1).max(2048);
 const sourceSchema = z.strictObject({
   harness: z.string().trim().min(1).max(100),
   model: z.string().trim().min(1).max(100),
   sessionId: z.string().trim().min(1).max(255),
-  branch: z.string().max(255).optional(),
   pr: z.int().positive().optional(),
   commit: z
     .string()
@@ -80,6 +93,12 @@ export const learningInputSchema = z.strictObject({
     .max(12000)
     .refine((value) => value.trim().length > 0),
   source: sourceSchema,
+  branch: branchName
+    .nullable()
+    .default(null)
+    .describe(
+      'null for the default branch; the branch name for a learning about a change not yet merged there.',
+    ),
 });
 
 const searchText = z.string().trim().min(1).max(3000);
@@ -114,6 +133,12 @@ export const searchSchema = z
     semanticSearch: searchText
       .optional()
       .describe('Ranks the results by meaning; never removes a result. Not with since.'),
+    branches: z
+      .union([z.literal('*'), z.array(branchName.nullable()).min(1).max(20)])
+      .default([null])
+      .describe(
+        'Which branches to search: null is the default branch, a name is an unmerged branch. Default [null]. On a PR branch pass [null, "<branch>"]; to list one branch\'s learnings for promotion pass ["<branch>"]; "*" searches every branch.',
+      ),
     archived: z
       .boolean()
       .default(false)
@@ -172,63 +197,3 @@ export const linkSchema = z.strictObject({
 export type Source = z.infer<typeof sourceSchema>;
 export type LearningInput = z.infer<typeof learningInputSchema>;
 export type SearchInput = z.infer<typeof searchSchema>;
-interface Link {
-  id: string;
-  fromId: string;
-  toId: string;
-  reason: string;
-  source: Source;
-  machine: string;
-}
-/** How often a learning was used, totaled over all days. Counts exclude the request that reads them. */
-interface Usage {
-  /** Times it was returned by search. */
-  searchHits: number;
-  /** Times it was fetched by id. */
-  reads: number;
-  /** The most recent UTC day (YYYY-MM-DD) it was used, or null if it never was. */
-  lastUsedAt: string | null;
-}
-export interface Learning extends LearningInput {
-  id: string;
-  version: number;
-  archived: boolean;
-  note: string | null;
-  machine: string;
-  createdAt: string;
-  updatedAt: string;
-  links: Link[];
-  usage: Usage;
-}
-/** A linked learning as search shows it: who it is and why it is linked, never its content. */
-interface LinkSummary {
-  learningId: string;
-  title: string;
-  reason: string;
-  /** `outgoing` when this learning links to the other, `incoming` when the other links here. */
-  direction: 'outgoing' | 'incoming';
-}
-/** A search result: the description stands in for the Markdown, which `get` returns. */
-export interface LearningSummary {
-  id: string;
-  repository: string;
-  paths: string[];
-  title: string;
-  description: string;
-  version: number;
-  archived: boolean;
-  createdAt: string;
-  updatedAt: string;
-  /** The saved scopes that matched `paths` or `exactPaths`; empty without a path filter. */
-  matchedPaths: string[];
-  links: LinkSummary[];
-  usage: Usage;
-}
-/** The ranking signals a search applied, in the order they were requested. */
-export type Ranking = ('text' | 'semantic')[];
-export interface SearchResponse {
-  results: LearningSummary[];
-  /** Pass as `cursor`, with the same filters, for the next page; null on the last page. */
-  nextCursor: string | null;
-  ranking: Ranking;
-}

@@ -1,11 +1,6 @@
 import { HTTPException } from 'hono/http-exception';
-import type {
-  Learning,
-  LearningSummary,
-  Ranking,
-  SearchInput,
-  SearchResponse,
-} from '../shared/contracts.mjs';
+import type { SearchInput } from '../shared/contracts.mjs';
+import type { Learning, LearningSummary, Ranking, SearchResponse } from '../shared/responses.mjs';
 import { tryEmbed } from './embeddings.mjs';
 import type { Embed } from './embeddings.mjs';
 import { decodeCursor, encodeCursor } from './search-cursor.mjs';
@@ -57,6 +52,7 @@ export async function similarLearnings(
   const page = await store.search({
     repository: learning.repository,
     textSearch: words,
+    branches: learning.branch === null ? [null] : [null, learning.branch],
     excludeIds: [learning.id],
     limit: 5,
   });

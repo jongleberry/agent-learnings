@@ -1,0 +1,64 @@
+import type { LearningInput, Source } from './contracts.mjs';
+
+interface Link {
+  id: string;
+  fromId: string;
+  toId: string;
+  reason: string;
+  source: Source;
+  machine: string;
+}
+/** How often a learning was used, totaled over all days. Counts exclude the request that reads them. */
+interface Usage {
+  /** Times it was returned by search. */
+  searchHits: number;
+  /** Times it was fetched by id. */
+  reads: number;
+  /** The most recent UTC day (YYYY-MM-DD) it was used, or null if it never was. */
+  lastUsedAt: string | null;
+}
+export interface Learning extends LearningInput {
+  id: string;
+  version: number;
+  archived: boolean;
+  note: string | null;
+  machine: string;
+  createdAt: string;
+  updatedAt: string;
+  links: Link[];
+  usage: Usage;
+}
+/** A linked learning as search shows it: who it is and why it is linked, never its content. */
+interface LinkSummary {
+  learningId: string;
+  title: string;
+  reason: string;
+  /** `outgoing` when this learning links to the other, `incoming` when the other links here. */
+  direction: 'outgoing' | 'incoming';
+}
+/** A search result: the description stands in for the Markdown, which `get` returns. */
+export interface LearningSummary {
+  id: string;
+  repository: string;
+  paths: string[];
+  title: string;
+  description: string;
+  version: number;
+  archived: boolean;
+  /** null is the default branch; a name is a change not yet merged there. */
+  branch: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The saved scopes that matched `paths` or `exactPaths`; empty without a path filter. */
+  matchedPaths: string[];
+  links: LinkSummary[];
+  usage: Usage;
+}
+/** The ranking signals a search applied, in the order they were requested. */
+export type Ranking = ('text' | 'semantic')[];
+export interface SearchResponse {
+  results: LearningSummary[];
+  /** Pass as `cursor`, with the same filters, for the next page; null on the last page. */
+  nextCursor: string | null;
+  ranking: Ranking;
+}

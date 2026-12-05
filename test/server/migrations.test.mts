@@ -51,6 +51,7 @@ it('stamps creation and update times and clears embedding provenance on a new ve
     description: 'Summary',
     markdown: 'Body',
     source: { harness: 'codex', model: 'Sol', sessionId: 'stamps' },
+    branch: null,
   };
   try {
     const created = await store.create(input, machine);

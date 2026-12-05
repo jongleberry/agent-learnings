@@ -10,7 +10,7 @@ import {
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
-import type { Learning, LearningSummary } from '../shared/contracts.mjs';
+import type { Learning, LearningSummary } from '../shared/responses.mjs';
 import { parseBody, requireLearning } from './api-support.mjs';
 import type { ApiEnv } from './api-support.mjs';
 import { describeError } from './embeddings.mjs';

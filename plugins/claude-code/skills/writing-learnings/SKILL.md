@@ -37,16 +37,17 @@ Before your final summary or handoff, ask: did I learn something the code does n
 - **Description**: one or two sentences: the symptom and what to do. Search shows it instead of the Markdown, so an agent decides from it whether to `get` the learning. 500 characters by default.
 - **Markdown**: when it applies, what to do, why, and the evidence (command, error text, commit, or PR). Short. Readers treat it as guidance to verify, so the evidence is what lets them check it.
 - **Paths**: the narrowest files or folders where it applies, from the repository root (`/test/payments/`). A glob covers a pattern: `/server/sql/*.sql`, `/**/*.test.ts`. Use `["/"]` only if it holds repository-wide.
-- **Source**: the real `harness`, `model`, and `sessionId`; add `branch`, `pr`, `commit`, and `evidence` when they help.
+- **Source**: the real `harness`, `model`, and `sessionId`; add `pr`, `commit`, and `evidence` when they help. You run git and pass the values; the service reads none.
+- **Branch**: `null` only for something true on the default branch. On an unmerged branch, when the gotcha comes from that branch's change, set `branch` to the branch name and pass `source.pr` and `source.commit`.
 
 If what you have is really a rule, stop and propose the rule instead.
 
 ## Maintain what you read
 
-A learning you read during the task is yours to fix when the task shows it is off on the default branch. Learnings describe the default branch, and an archive or update reaches every branch at once, so act only on what is true there: a change still on an unmerged branch does not count yet. Until it merges, leave the learning as it is and name it in the PR description and your summary.
+A learning you read during the task is yours to fix when the task shows it is off on the default branch. Learnings describe the default branch. Never edit or archive a default-branch learning from an unmerged branch: when your branch's change makes one wrong or obsolete, save a branch learning (`branch` set), `link` it to the default-branch learning with the reason, and name that learning in the PR description. Promotion after the merge belongs to `promoting-learnings`.
 
 - **Wrong or outdated** (a moved file, a changed flag, a different cause): `get` it, then **update** it with the correction and a `note` saying what you verified. Keep its ID.
-- **Made obsolete by your merged change** (you fixed the bug it warns about, or removed the code): **archive** it with a `note` naming the change (commit or PR). Set `relatedId` if a newer learning replaces it.
+- **Made obsolete by a change already merged** (you fixed the bug it warns about, or removed the code): **archive** it with a `note` naming the change (commit or PR). Set `relatedId` if a newer learning replaces it.
 - **Two learnings with one cause**, or one that explains the other: **link** them with a reason. Keep distinct gotchas separate.
 - **Unsure**: change nothing, and say in your summary what looked off.
 

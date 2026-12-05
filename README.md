@@ -55,7 +55,7 @@ Install the CLI with `npm install --global agent-learnings` when available on np
 
 ```sh
 agent-learnings search '{"repository":"Vouchington/Vouchington","paths":["/src/payments/charge.ts"]}'
-agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/payments/"],"title":"Keep retries idempotent","description":"Reuse the idempotency key when retrying a charge.","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123}}'
+agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/payments/"],"title":"Keep retries idempotent","description":"Reuse the idempotency key when retrying a charge.","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123},"branch":null}'
 ```
 
 Upload or install the matching plugin directory from [plugins](plugins/) in your client, with `agent-learnings` on its PATH. Alternatively, register `agent-learnings mcp` as a stdio MCP server and provide the API URL and token through its environment.
@@ -66,7 +66,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 - [HTTP API](docs/api.md) for authentication, search filters, request bodies, and errors.
 - [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
-- Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, and [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings.
+- Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings, and [`promoting-learnings`](plugins/codex/skills/promoting-learnings/SKILL.md) for promoting or archiving a branch's learnings after its pull request merges or closes.
 
 ## Development
 
