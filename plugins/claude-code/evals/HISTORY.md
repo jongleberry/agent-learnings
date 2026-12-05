@@ -5,7 +5,7 @@ Newest first.
 ## 2026-12-05: stale-update grader checks paths, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made.
-- Grader: `behavior-update-stale/updated` now also requires the update's `paths` to name `/src/boot/` or `/src/boot/load-flags.ts`. An update that corrected the text but kept the old `/src/config/` scope passed before, and a path search on the moved file would still miss the learning. Not comparable with an earlier result for this case; none exists.
+- Grader: `behavior-update-stale/updated` now also requires the update's `paths` to name `/src/boot/`, `/src/boot/load-flags.ts`, or a glob under `/src/boot/` that matches the file (such as `/src/boot/*.ts`). An update that corrected the text but kept the old `/src/config/` scope passed before, and a path search on the moved file would still miss the learning. Not comparable with an earlier result for this case; none exists.
 - `cases.csv`: the `behavior-update-stale` row names the path check. The `behavior-search-before-plan` row says `semanticSearch` and `paths` instead of the removed hybrid mode; its graders are unchanged.
 - The heading of the 2026-12-04 "trigger wording" entry now counts its seven cases.
 
