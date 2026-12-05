@@ -1,5 +1,6 @@
-// Installs the pnpm that package.json names as a native executable, after checking the
-// platform package's tarball against the SHA-512 digest that pnpm-lock.yaml records.
+// Installs the pnpm release that pnpm-lock.yaml resolved for package.json's packageManager range,
+// as a native executable, after checking the platform package's tarball against the SHA-512 digest
+// the lockfile records.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -7,9 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const destination = process.argv[2] ?? '/usr/local/bin';
-const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
-const version = /^pnpm@(\d+\.\d+\.\d+)$/.exec(packageManager)?.[1];
-if (!version) throw new Error(`packageManager must name an exact pnpm version: ${packageManager}`);
 
 const architectures = { x64: 'x64', arm64: 'arm64', ppc64: 'ppc64' };
 const architecture = architectures[process.arch];
@@ -19,6 +17,12 @@ if (process.platform !== 'linux' || !architecture) {
 const name = `@pnpm/exe.linux-${architecture}`;
 
 const lockfile = readFileSync('pnpm-lock.yaml', 'utf8');
+const version =
+  /\n {4}packageManagerDependencies:\n {6}pnpm:\n {8}specifier: [^\n]+\n {8}version: (\d+\.\d+\.\d+)\n/.exec(
+    lockfile,
+  )?.[1];
+if (!version)
+  throw new Error('pnpm-lock.yaml records no resolved pnpm under packageManagerDependencies');
 const entry = `\n  '${name}@${version}':\n    resolution: {integrity: `;
 const start = lockfile.indexOf(entry);
 if (start === -1) throw new Error(`pnpm-lock.yaml has no integrity for ${name}@${version}`);
