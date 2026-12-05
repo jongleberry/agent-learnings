@@ -2,6 +2,7 @@ import {
   archiveSchema,
   learningInputSchema,
   linkSchema,
+  readSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
@@ -45,8 +46,10 @@ export async function operate(
   if (!id) throw new Error(`${operation} requires an id`);
   const path = `/v1/learnings/${encodeURIComponent(id)}`;
   switch (operation) {
-    case 'get':
-      return request('GET', path, undefined, env);
+    case 'get': {
+      const { countUsage } = readSchema.parse(input ?? {});
+      return request('GET', countUsage ? path : `${path}?countUsage=false`, undefined, env);
+    }
     case 'history':
       return request('GET', `${path}/history`, undefined, env);
     case 'update':

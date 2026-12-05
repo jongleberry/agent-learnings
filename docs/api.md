@@ -11,7 +11,7 @@ Send JSON requests to the Agent Learnings service. Every `/v1` route requires an
 | `POST /v1/stale-paths`           | `repository`, `files`, optional `branches`                        | `200`, `{results}`: learnings with scopes that match no file         |
 | `POST /v1/overview`              | `repository`, optional `branches`, `depth`                        | `200`, `{active, archived, byBranch, folders}`                       |
 | `POST /v1/learnings`             | Learning input                                                    | `201`, `{learning, similar, similarity, indexing}`                   |
-| `GET /v1/learnings/:id`          | Learning UUID                                                     | `200`, current learning, including archived records                  |
+| `GET /v1/learnings/:id`          | Learning UUID; `?countUsage=false` counts no read                 | `200`, current learning, including archived records                  |
 | `GET /v1/learnings/:id/history`  | Learning UUID                                                     | `200`, array of revision snapshots, oldest first, with current links |
 | `PATCH /v1/learnings/:id`        | Complete learning input plus expected `version` and change `note` | `200`, revised learning with `indexing`                              |
 | `POST /v1/learnings/:id/archive` | Expected `version`, `note`, `source`, optional `relatedId`        | `200`, archived learning                                             |
@@ -43,7 +43,9 @@ Without `since`, results are ranked by reciprocal rank fusion of the `textSearch
 
 `order` is `"relevance"` (default, the ranking above) or `"leastUsed"`: the fewest uses (`searchHits + reads`) first, then the oldest `lastUsedAt` with never-used learnings first, then the oldest `updatedAt`, then ID (descending). `leastUsed` cannot be combined with `since` or `semanticSearch`; `textSearch` still filters but does not rank, and `ranking` is empty. Pages and cursors work as for any other order.
 
-A search with `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` is a maintenance search for finding stale learnings to review and archive. It does not count search hits for the learnings it returns, so reviewing unused learnings does not mark them used. Unused alone is not a reason to archive: read each learning with `GET /v1/learnings/:id` (which counts a read) and archive only what no longer applies. Pages follow live usage, so collect every page of a `leastUsed` search before reading any result: a read moves that learning in the order, and a later page can return it again.
+A sweep, promotion, or cleanup should mark nothing used: pass `countUsage: false` in the search body and `?countUsage=false` on `GET /v1/learnings/:id`. `countUsage` (default `true`) changes no result and is not part of a cursor's filters.
+
+A search with `countUsage: false`, `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` is a maintenance search for finding stale learnings to review and archive. It does not count search hits for the learnings it returns, so reviewing unused learnings does not mark them used. Unused alone is not a reason to archive: read each learning with `GET /v1/learnings/:id?countUsage=false`, so the review counts no read, and archive only what no longer applies. Pages follow live usage, so collect every page of a `leastUsed` search before reading any result: a counted read moves that learning in the order, and a later page can return it again.
 
 ### Paths
 
@@ -106,8 +108,8 @@ Every learning in a response carries `usage`, so you can tell whether it helps:
 { "searchHits": 12, "reads": 3, "lastUsedAt": "2026-12-03" }
 ```
 
-- `searchHits` counts the times `POST /v1/search` returned the learning.
-- `reads` counts the times `GET /v1/learnings/:id` fetched it.
+- `searchHits` counts the times `POST /v1/search` returned the learning, except in a maintenance search.
+- `reads` counts the times `GET /v1/learnings/:id` fetched it, except with `?countUsage=false`.
 - `lastUsedAt` is the latest UTC day with either count, or `null` when it was never used.
 
 The counts are stored in UTC daily buckets and updated with one statement per request, after the response data is read, so a response shows the totals from before that request. The `similar` suggestions in a create response, history reads, writes, and maintenance searches (see [Order](#order)) do not count. A failure to record usage is logged and does not fail the request.

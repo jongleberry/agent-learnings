@@ -75,6 +75,12 @@ export const searchSchema = z
       .describe(
         'relevance (default) ranks by textSearch and semanticSearch. leastUsed lists the fewest searchHits + reads first, then the oldest lastUsedAt (never used first), then the oldest updatedAt, then id; textSearch only filters. Not with since or semanticSearch. Counts no search hits.',
       ),
+    countUsage: z
+      .boolean()
+      .default(true)
+      .describe(
+        'true (default) counts a search hit for each result. false counts none: pass it in a sweep, promotion, or cleanup, so the work does not mark learnings used.',
+      ),
     cursor: z
       .string()
       .max(2000)
@@ -115,8 +121,9 @@ export const searchSchema = z
     }
   });
 
-/** A maintenance search reviews usage, so it must not count the search hits it would cause. */
+/** A maintenance search reviews usage or sweeps, so it must not count the search hits it would cause. */
 export const isMaintenanceSearch = (input: SearchInput) =>
+  !input.countUsage ||
   input.order === 'leastUsed' ||
   input.unusedSince !== undefined ||
   input.maxSearchHits !== undefined ||

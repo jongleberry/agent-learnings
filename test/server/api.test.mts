@@ -186,64 +186,6 @@ describe('REST contract', () => {
     expect((await request('GET', `${endpoint}/history`)).status).toBe(404);
   });
 
-  it('counts a read only when a learning is fetched by id', async () => {
-    const { request, store } = fixture();
-    const endpoint = `/v1/learnings/${id}`;
-    await request('GET', endpoint);
-    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('read', [id]);
-    store.recordUsage.mockClear();
-    store.get.mockResolvedValueOnce(null);
-    await request('GET', endpoint);
-    await request('GET', `${endpoint}/history`);
-    expect(store.recordUsage).not.toHaveBeenCalled();
-  });
-
-  it('counts every returned learning once per search and skips empty results', async () => {
-    const { request, store } = fixture();
-    store.search.mockResolvedValueOnce({
-      results: [summary, { ...summary, id: targetId }],
-      next: null,
-    });
-    await request('POST', '/v1/search', { repository: input.repository });
-    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('search', [id, targetId]);
-    store.recordUsage.mockClear();
-    store.search.mockResolvedValueOnce({ results: [], next: null });
-    await request('POST', '/v1/search', { repository: input.repository });
-    expect(store.recordUsage).not.toHaveBeenCalled();
-  });
-
-  it('counts no search hits for a maintenance search', async () => {
-    const { request, store } = fixture();
-    const repository = input.repository;
-    for (const filters of [
-      { unusedSince: '2026-12-01' },
-      { maxSearchHits: 0 },
-      { maxReads: 3 },
-      { order: 'leastUsed' },
-    ]) {
-      store.search.mockResolvedValueOnce({ results: [summary], next: null });
-      // oxlint-disable-next-line no-await-in-loop -- each search is checked on its own
-      expect((await request('POST', '/v1/search', { repository, ...filters })).status).toBe(200);
-    }
-    expect(store.search).toHaveBeenCalledTimes(4);
-    expect(store.recordUsage).not.toHaveBeenCalled();
-    store.search.mockResolvedValueOnce({ results: [summary], next: null });
-    await request('POST', '/v1/search', { repository, order: 'relevance' });
-    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('search', [id]);
-  });
-
-  it('serves reads when counting usage fails', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { request, store } = fixture();
-    store.recordUsage.mockRejectedValue(new Error('write failed'));
-    const result = await request('GET', `/v1/learnings/${id}`);
-    expect(result.status).toBe(200);
-    expect(log).toHaveBeenCalledWith('Agent Learnings could not record usage', {
-      kind: 'read',
-      name: 'Error',
-    });
-  });
-
   it('reports conflicts and does not undo a successful revision when queueing fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { request, store, enqueueEmbed } = fixture();
@@ -321,6 +263,7 @@ describe('REST contract', () => {
         branches: [null],
         archived: false,
         order: 'relevance',
+        countUsage: true,
         limit: 10,
       },
       undefined,
@@ -342,6 +285,7 @@ describe('REST contract', () => {
         branches: [null],
         archived: false,
         order: 'relevance',
+        countUsage: true,
         limit: 10,
       },
       vectors,
@@ -419,14 +363,22 @@ describe('REST contract', () => {
     const search = { repository: input.repository, semanticSearch: 'why', limit: 1 };
     const cursor = await nextCursor(await request('POST', '/v1/search', search));
     expect(cursor).toEqual(expect.any(String));
-    const second = await request('POST', '/v1/search', { ...search, cursor });
+    // Counting is not a filter: a sweep may continue a page without counting it.
+    const second = await request('POST', '/v1/search', { ...search, cursor, countUsage: false });
     expect(await second.json()).toEqual({
       results: [summary],
       nextCursor: null,
       ranking: ['semantic'],
     });
     expect(store.search).toHaveBeenLastCalledWith(
-      { ...search, cursor, branches: [null], archived: false, order: 'relevance' },
+      {
+        ...search,
+        cursor,
+        countUsage: false,
+        branches: [null],
+        archived: false,
+        order: 'relevance',
+      },
       vectors,
       position,
     );

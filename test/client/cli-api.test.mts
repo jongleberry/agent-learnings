@@ -27,6 +27,7 @@ describe('CLI API', () => {
         branches: [null],
         archived: false,
         order: 'relevance',
+        countUsage: true,
         limit: 10,
       },
       'POST',

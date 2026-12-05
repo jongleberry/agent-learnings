@@ -62,6 +62,11 @@ it('exposes tools and returns structured API results and errors over MCP', async
       'http://example.test/v1/learnings/a',
       expect.objectContaining({ method: 'GET' }),
     );
+    await client.callTool({ name: 'get', arguments: { id: 'a', input: { countUsage: false } } });
+    expect(fetch).toHaveBeenLastCalledWith(
+      'http://example.test/v1/learnings/a?countUsage=false',
+      expect.objectContaining({ method: 'GET' }),
+    );
     const source = { harness: 'test', model: 'test', sessionId: 'session' };
     const input = {
       repository: 'owner/repo',
