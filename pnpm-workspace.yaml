@@ -4,6 +4,11 @@ saveExact: true
 # protobufjs (via glide-mq) only runs an optional postinstall version check; it is denied.
 allowBuilds:
   protobufjs: false
+# Resolve only versions published at least 7 days ago (10080 minutes), transitive ones included,
+# so Dependabot updates and CI's frozen install both hold a release for Dependabot's 7-day cooldown.
+# An urgent security fix that is younger goes in minimumReleaseAgeExclude, with the advisory and a
+# removal date.
+minimumReleaseAge: 10080
 # cross-spawn 7.1.x fixes GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh but is newer than the
 # release-age window; without this the lockfile falls back to the vulnerable 7.0.6. Remove after 2026-12-06.
 minimumReleaseAgeExclude:
