@@ -52,3 +52,22 @@ Archive the newer or weaker record. `relatedId` is the learning you keep.
 ## Link two related learnings
 
 If the other record covers a separate cause, such as a timeout setting that interacts with retries, keep both: `link` with `{id, input: {targetId, reason, source}}`. Use `history` with `{id}` to see how a disputed learning changed.
+
+## Clean up stale paths
+
+`prune` reads the checkout's file list from stdin and reports; it never archives. The MCP tool `stale_paths` takes the same list in the input.
+
+```sh
+git ls-files | agent-learnings prune '{"repository":"example/payments"}'
+```
+
+```json
+{
+  "input": {
+    "repository": "example/payments",
+    "files": ["src/payments/retry.ts", "test/payments/retry.test.ts"]
+  }
+}
+```
+
+Each result has `staleScopes` and `allStale`: an all-stale learning's paths match no file, a partly stale one needs only those scopes updated. It checks the default branch unless you pass `branches`. `overview` with `{input: {repository, depth?}}` returns `active`, `archived`, `byBranch`, and `folders`, the count of learnings in each folder.

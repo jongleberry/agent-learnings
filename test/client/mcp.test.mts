@@ -22,7 +22,9 @@ it('exposes tools and returns structured API results and errors over MCP', async
       'get',
       'history',
       'link',
+      'overview',
       'search',
+      'stale_paths',
       'update',
     ]);
     expect(await client.callTool({ name: 'get', arguments: { id: 'a' } })).toMatchObject({
@@ -46,6 +48,8 @@ it('exposes tools and returns structured API results and errors over MCP', async
         [
           ['add', { input }],
           ['search', { input: { repository: 'owner/repo', textSearch: 'word' } }],
+          ['stale_paths', { input: { repository: 'owner/repo', files: ['src/a.ts'] } }],
+          ['overview', { input: { repository: 'owner/repo', depth: 3 } }],
           ['update', { id: 'a', input: { ...input, version: 1, note: 'edit' } }],
           ['archive', { id: 'a', input: { version: 1, note: 'done', source } }],
           [

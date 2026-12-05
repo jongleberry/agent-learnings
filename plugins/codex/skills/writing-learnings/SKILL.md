@@ -51,6 +51,8 @@ A learning you read during the task is yours to fix when the task shows it is of
 - **Two learnings with one cause**, or one that explains the other: **link** them with a reason. Keep distinct gotchas separate.
 - **Unsure**: change nothing, and say in your summary what looked off.
 
+When asked to clean up a repository's learnings, run `git ls-files | agent-learnings prune '{"repository":"owner/name"}'` (or the `stale_paths` tool with the file list). It reports learnings whose saved paths match no file, and which scopes are stale; it changes nothing. For each, check whether the code moved (update the paths) or went away (archive), as above. `overview` shows which folders hold the most learnings.
+
 ## Dedupe before writing
 
 Search the paths you would use and the key terms across the repository (`using-learnings` has the search forms), and `get` plausible matches.

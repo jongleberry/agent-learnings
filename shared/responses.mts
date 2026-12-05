@@ -62,3 +62,29 @@ export interface SearchResponse {
   nextCursor: string | null;
   ranking: Ranking;
 }
+
+/** An active learning with scopes that match no file of the checkout the agent listed. */
+export interface StaleLearning {
+  id: string;
+  repository: string;
+  paths: string[];
+  title: string;
+  description: string;
+  version: number;
+  branch: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The saved scopes that match none of the listed files, in saved order. */
+  staleScopes: string[];
+  /** True when every saved scope is stale; false when only some are. */
+  allStale: boolean;
+  usage: Usage;
+}
+export interface Overview {
+  active: number;
+  archived: number;
+  /** Active learnings per branch; `branch: null` is the default branch. */
+  byBranch: { branch: string | null; active: number }[];
+  /** Active learnings per folder, most first. A learning counts once in each folder it reaches. */
+  folders: { folder: string; count: number }[];
+}

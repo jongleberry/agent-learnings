@@ -10,6 +10,7 @@ import {
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
+import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
 import type { Learning, LearningSummary } from '../shared/responses.mjs';
 import { parseBody, requireLearning } from './api-support.mjs';
 import type { ApiEnv } from './api-support.mjs';
@@ -30,6 +31,8 @@ type Persistence = Pick<
   | 'archive'
   | 'link'
   | 'search'
+  | 'stalePaths'
+  | 'overview'
   | 'recordUsage'
 >;
 
@@ -41,6 +44,12 @@ export interface ApiOptions {
   /** Title and description caps; the defaults apply when omitted. */
   limits?: LearningLimits | undefined;
 }
+
+const limitBody = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: (context) => context.json({ error: 'Request body too large' }, 413),
+  });
 
 export function createApi(
   store: Persistence,
@@ -106,12 +115,11 @@ export function createApi(
     await next();
     return context.res;
   });
-  app.use(
-    '/v1/*',
-    bodyLimit({
-      maxSize: 128 * 1024,
-      onError: (context) => context.json({ error: 'Request body too large' }, 413),
-    }),
+  const standardBody = limitBody(128 * 1024);
+  // A list of 100000 repository paths is about 5 MB; the limit leaves room for long ones.
+  const fileListBody = limitBody(16 * 1024 * 1024);
+  app.use('/v1/*', (context, next) =>
+    (context.req.path === '/v1/stale-paths' ? fileListBody : standardBody)(context, next),
   );
 
   app.post('/v1/learnings', async (context) => {
@@ -188,5 +196,12 @@ export function createApi(
     await recordUsage('search', response.results);
     return context.json(response);
   });
+  app.post('/v1/stale-paths', async (context) => {
+    const results = await store.stalePaths(await parseBody(context, stalePathsSchema));
+    return context.json({ results });
+  });
+  app.post('/v1/overview', async (context) =>
+    context.json(await store.overview(await parseBody(context, overviewSchema))),
+  );
   return app;
 }

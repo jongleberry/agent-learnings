@@ -8,6 +8,8 @@ Send JSON requests to the Agent Learnings service. Every `/v1` route requires an
 | -------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `GET /health`                    | No token or body                                                  | `200`, `{"status":"ok"}`. Checks that the HTTP service responds.     |
 | `POST /v1/search`                | Search object                                                     | `200`, `{results, nextCursor, ranking}`                              |
+| `POST /v1/stale-paths`           | `repository`, `files`, optional `branches`                        | `200`, `{results}`: learnings with scopes that match no file         |
+| `POST /v1/overview`              | `repository`, optional `branches`, `depth`                        | `200`, `{active, archived, byBranch, folders}`                       |
 | `POST /v1/learnings`             | Learning input                                                    | `201`, `{learning, similar, similarity, indexing}`                   |
 | `GET /v1/learnings/:id`          | Learning UUID                                                     | `200`, current learning, including archived records                  |
 | `GET /v1/learnings/:id/history`  | Learning UUID                                                     | `200`, array of revision snapshots, oldest first, with current links |
@@ -59,6 +61,35 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
     --header 'Content-Type: application/json' \
     --data '{"repository":"example/payments","paths":["/src/payments/retry.ts"],"textSearch":"idempotency"}'
 ```
+
+## Stale paths and overview
+
+`POST /v1/stale-paths` reports active learnings with a saved scope that matches none of the files you list. It only reports; update or archive what it returns with the normal operations. The service reads no git state, so the agent sends the file list of one checkout, such as the lines of `git ls-files`.
+
+```json
+{
+  "repository": "example/payments",
+  "files": ["src/payments/retry.ts", "test/payments/retry.test.ts"],
+  "branches": [null]
+}
+```
+
+`files` holds 1 to 100000 repository paths. They are root-anchored like search paths (a leading `/` is optional), and name files: a glob character or a trailing `/` returns `400`, as does an empty list. `branches` works as in search and defaults to `[null]`, so only default-branch learnings are checked; a branch's learnings are judged against the same list, which is one checkout. A scope is live when it is `/`, a listed file, a folder with a listed file under it, or a glob that matches a listed file. This route accepts a body up to 16 MiB (100000 typical paths are about 5 MB); every other `/v1` route accepts 128 KiB.
+
+The response is `{results}`, sorted all-stale first, then the least recently updated. Each result carries `id`, `repository`, `paths`, `title`, `description`, `branch`, `version`, `createdAt`, `updatedAt`, `usage`, `staleScopes` (the saved scopes that match no file, in saved order), and `allStale` (`true` when every saved scope is stale). A learning with only some stale scopes is included with `allStale: false`. Results are not paged.
+
+`POST /v1/overview` counts a repository's learnings: `{repository, branches?, depth?}`, with `depth` from 1 to 10 (default 2) and `branches` as above. It returns:
+
+```json
+{
+  "active": 12,
+  "archived": 3,
+  "byBranch": [{ "branch": null, "active": 12 }],
+  "folders": [{ "folder": "/src/payments/", "count": 5 }]
+}
+```
+
+Each active learning counts once in every folder one of its scopes falls in, cut to `depth` segments: a file in its parent folder, a folder in itself, a glob in the folder of its fixed part, and `/` in `/`. A learning with scopes in two folders counts in both; two scopes in one folder count once. `folders` is sorted by `count`, most first, then by folder. `archived` counts archived learnings of the chosen branches.
 
 ## Usage
 
