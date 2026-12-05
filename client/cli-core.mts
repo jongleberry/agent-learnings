@@ -24,7 +24,8 @@ Set AGENT_LEARNINGS_URL and AGENT_LEARNINGS_TOKEN to configure the API endpoint 
 The CLI reads no git state: pass the repository (owner/name), paths, branches, and a pull request
 or commit in a learning's source yourself. Paths are read from the repository root: src/a.ts is
 /src/a.ts, a trailing / names a folder, and a saved scope may be a glob such as /**/*.test.ts.
-A search's paths match those files and folders, their parent folders, and /.
+A search's paths match those files and folders, anything under a requested folder, their parent
+folders, a glob that matches them, and /.
 search filters: paths, contains (verbatim, 3 or more characters) and textSearch (stemmed words)
 narrow; semanticSearch only ranks (check the returned ranking). A search covers the default
 branch unless it passes branches: [null, "<branch>"] adds a branch, "*" covers all, and each
