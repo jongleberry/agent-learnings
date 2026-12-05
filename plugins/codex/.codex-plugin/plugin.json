@@ -1,6 +1,6 @@
 {
   "name": "agent-learnings",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Registers the agent-learnings MCP server only. The agent-journaling plugin in the ratchet-stack marketplace says when to search and write.",
   "mcpServers": "./mcp.json"
 }
