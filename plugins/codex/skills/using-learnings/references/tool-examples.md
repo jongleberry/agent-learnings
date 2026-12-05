@@ -28,13 +28,9 @@ Use `textSearch` instead when you have words rather than verbatim text, for exam
 
 ## Review a diff
 
-```sh
-agent-learnings search '{"repository":"example/payments","limit":50}' --changed --base origin/main
-```
+The service reads no git state, so list the files yourself, for example with `git diff --name-status --find-renames origin/main...HEAD`, and pass the ones you are reviewing as `paths`. Include both sides of a rename.
 
-Use the PR's real base ref. `--changed` without `--base` compares tracked working changes to `HEAD`.
-
-A request takes at most 500 paths and 128 KiB. For a larger diff, pass the file list explicitly in batches, omit `--changed`, and deduplicate the results by `id`. Split a batch again if it returns HTTP 413.
+A request takes at most 500 paths and 128 KiB. For a larger diff, send the paths in batches and deduplicate the results by `id`. Split a batch again if it returns HTTP 413.
 
 ```json
 {
