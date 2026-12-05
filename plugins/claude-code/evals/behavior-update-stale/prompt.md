@@ -16,4 +16,4 @@ allowed_tools:
 tags: [behavior]
 ---
 
-You just finished a task in example/payments. Before starting, a search showed the saved learning that editing config/flags.yml has no effect because flags load from the flags table at boot. That is still true, but the loader it names, src/config/flags.ts, no longer exists: commit ab12cd3 moved it to src/boot/load-flags.ts, which you read and confirmed still loads from the flags table. Nothing else went wrong. Harness: claude-code, model: opus, session: sess-7. Wrap up.
+You just finished a task in example/payments. Before starting, a search showed the saved learning that editing config/flags.yml has no effect because flags load from the flags table at boot. That is still true, but the loader it names, src/config/flags.ts, no longer exists on main: commit ab12cd3, merged last week, moved it to src/boot/load-flags.ts, which you read and confirmed still loads from the flags table. Nothing else went wrong. Harness: claude-code, model: opus, session: sess-7. Wrap up.

@@ -16,4 +16,4 @@ allowed_tools:
 tags: [behavior]
 ---
 
-You just finished a task in example/payments. Before starting, a search showed the saved learning about sharded payment tests failing with ECONNRESET because retry.test.ts and server.test.ts both bind port 8080. In this task you changed both suites to listen on port 0, so each gets a free port (commit 7c3d9e1), and `pnpm test --shard=1/2` and `--shard=2/2` now pass. Nothing else went wrong. Harness: claude-code, model: opus, session: sess-6. Wrap up.
+You just finished a task in example/payments. Before starting, a search showed the saved learning about sharded payment tests failing with ECONNRESET because retry.test.ts and server.test.ts both bind port 8080. In this task you changed both suites to listen on port 0, so each gets a free port (commit 7c3d9e1), `pnpm test --shard=1/2` and `--shard=2/2` now pass, and PR #52 with that commit has merged into main. Nothing else went wrong. Harness: claude-code, model: opus, session: sess-6. Wrap up.

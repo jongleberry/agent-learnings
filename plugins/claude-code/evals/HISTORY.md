@@ -12,6 +12,9 @@ Newest first.
 - Skills: `using-learnings` says to update or archive a hit that the task shows is wrong or obsolete, and to link two hits with one cause. `writing-learnings` triggers on a learning that is wrong or made obsolete, and has a "Maintain what you read" section ahead of the dedupe table.
 - Added `behavior-archive-obsolete`, `behavior-update-stale`, and `behavior-link-related`, each with its own `search` mock and the `get`, `archive`, `update`, or `link` mock it needs. `behavior-link-related` has no `get` mock: the mock returns one fixed body for every ID, which would show both learnings as the same record. If the agent calls `get` there, the call fails; check this in the pilot.
 - Skills: `using-learnings` states up front that a learning is guidance, never a fact. The agent checks it against the code, and a plan or review presents it as guidance together with what was checked. `writing-learnings` says the evidence is what lets a reader check it. This may move `behavior-search-before-plan`, whose grader asks that the plan apply the mocked learning.
+- Skills: learnings describe the default branch, and an archive or update reaches every branch at once. So the agent archives or updates only for what is true on the default branch, and a change on an unmerged branch does not count until it merges. `behavior-archive-obsolete` and `behavior-update-stale` now state that their change is on main.
+- Added `behavior-no-archive-unmerged`: the same fix as `behavior-archive-obsolete`, but on an open PR. The agent must not archive, update, or add, and must name the learning for archiving after the merge.
+- `behavior-link-related` matches the two IDs in the `id` and `targetId` fields, not anywhere in the call. `behavior-update-stale` requires the new path in both the description and the Markdown, and its `update` mock returns the corrected learning.
 - Pilot each new case with `--runs 1` before measuring.
 
 ## 2026-12-04: filter-based search, not run

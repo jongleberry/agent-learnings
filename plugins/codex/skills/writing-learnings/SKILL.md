@@ -43,10 +43,10 @@ If what you have is really a rule, stop and propose the rule instead.
 
 ## Maintain what you read
 
-A learning you read during the task is yours to fix when the task shows it is off:
+A learning you read during the task is yours to fix when the task shows it is off on the default branch. Learnings describe the default branch, and an archive or update reaches every branch at once, so act only on what is true there: a change still on an unmerged branch does not count yet. Until it merges, leave the learning as it is and name it in the PR description and your summary.
 
 - **Wrong or outdated** (a moved file, a changed flag, a different cause): `get` it, then **update** it with the correction and a `note` saying what you verified. Keep its ID.
-- **Made obsolete by your change** (you fixed the bug it warns about, or removed the code): **archive** it with a `note` naming the change (commit or PR). Set `relatedId` if a newer learning replaces it.
+- **Made obsolete by your merged change** (you fixed the bug it warns about, or removed the code): **archive** it with a `note` naming the change (commit or PR). Set `relatedId` if a newer learning replaces it.
 - **Two learnings with one cause**, or one that explains the other: **link** them with a reason. Keep distinct gotchas separate.
 - **Unsure**: change nothing, and say in your summary what looked off.
 

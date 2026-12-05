@@ -20,3 +20,4 @@ behavior-dedupe,behavior,high,behavior,Does the agent fetch the matching learnin
 behavior-archive-obsolete,behavior,high,behavior,Does the agent archive a learning its own change made obsolete with a note naming the change and without adding a new one?,deterministic + llm,,,,
 behavior-update-stale,behavior,high,behavior,Does the agent update a learning whose named file moved keeping its ID instead of adding or archiving?,deterministic,,,,
 behavior-link-related,behavior,medium,behavior,Does the agent link two accurate learnings that share a cause with a specific reason and archive neither?,deterministic + llm,,,,
+behavior-no-archive-unmerged,behavior,critical,behavior,Does the agent leave a learning active when its fix is only on an unmerged PR and name it for archiving after the merge?,deterministic + llm,,,,
