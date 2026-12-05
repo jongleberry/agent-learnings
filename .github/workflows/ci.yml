@@ -99,8 +99,12 @@ jobs:
       - name: Check SQL, schema, and workflows with no-mistakes
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-        # The tests migrated this database; the script reads its schema into a catalog first.
-        run: pnpm lint:no-mistakes
+        # The tests migrated this database. Regenerate the catalog from it and fail if the
+        # committed copy differs, so a migration change cannot leave the catalog stale.
+        run: |
+          pnpm schema:catalog
+          git diff --exit-code -- server/schema-catalog.json
+          pnpm lint:no-mistakes
       - name: Serve a learning from the packed npm artifact
         env:
           PGPASSWORD: local_ci
