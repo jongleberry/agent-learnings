@@ -16,7 +16,7 @@ const globCharacters = /[*?]/;
  * A root-anchored repository path: `/` is the whole repository, a path ending in `/` is a folder,
  * and any other path is a file. A path without the leading `/` is read from the root.
  */
-const rootPath = z
+export const rootPath = z
   .string()
   .min(1)
   .max(1024)

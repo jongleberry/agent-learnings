@@ -51,14 +51,13 @@ Archive the newer or weaker record. `relatedId` is the learning you keep.
 
 ## Review unused learnings
 
-Search for learnings with no use since a date, least used first, and follow `nextCursor`. This search counts no search hits. `get` each result and archive only what no longer applies.
+Search for learnings with no use since a date, least used first, and follow `nextCursor` to the last page first. This search counts no search hits. Only then `get` each result (a read moves a learning in this order, so reading between pages can repeat it) and archive only what no longer applies.
 
 ```json
 {
   "input": {
     "repository": "example/payments",
     "unusedSince": "2026-09-01",
-    "maxSearchHits": 0,
     "order": "leastUsed",
     "limit": 20
   }

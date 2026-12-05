@@ -4,7 +4,8 @@
 -- $9 excludeIds, $10 since or NULL, $11-$14 the cursor (score, specificity, time key, id) or NULL,
 -- $15 rows to return, $16 whether default-branch learnings (branch IS NULL) match, $17 the branch
 -- names that match or NULL for every branch, $18 unusedSince (a date) or NULL, $19 maxSearchHits or
--- NULL, $20 maxReads or NULL, $21 whether the order is least used.
+-- NULL, $20 maxReads or NULL, $21 whether the order is least used. Usage is summed only when a usage
+-- filter or the least-used order needs it; each result's usage comes from its own fragment.
 --
 -- Ranked order: reciprocal rank fusion of the text and semantic positions, then the most specific
 -- matching scope, then the most recently saved, then id. With `since` the order is oldest first:
@@ -23,6 +24,7 @@ WITH request AS (
     max(usage.day) AS last_day
   FROM learning_usage_daily AS usage JOIN learnings AS owner ON owner.id = usage.learning_id
   WHERE owner.repository = $1
+    AND ($18::date IS NOT NULL OR $19::bigint IS NOT NULL OR $20::bigint IS NOT NULL OR $21::boolean)
   GROUP BY usage.learning_id
 ), candidates AS (
   SELECT learning.id, learning.updated_at, learning.search_document, learning.embedding,

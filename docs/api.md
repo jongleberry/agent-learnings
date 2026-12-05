@@ -43,7 +43,7 @@ Without `since`, results are ranked by reciprocal rank fusion of the `textSearch
 
 `order` is `"relevance"` (default, the ranking above) or `"leastUsed"`: the fewest uses (`searchHits + reads`) first, then the oldest `lastUsedAt` with never-used learnings first, then the oldest `updatedAt`, then ID (descending). `leastUsed` cannot be combined with `since` or `semanticSearch`; `textSearch` still filters but does not rank, and `ranking` is empty. Pages and cursors work as for any other order.
 
-A search with `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` is a maintenance search for finding stale learnings to review and archive. It does not count search hits for the learnings it returns, so reviewing unused learnings does not mark them used. Unused alone is not a reason to archive: read each learning with `GET /v1/learnings/:id` (which counts a read) and archive only what no longer applies.
+A search with `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` is a maintenance search for finding stale learnings to review and archive. It does not count search hits for the learnings it returns, so reviewing unused learnings does not mark them used. Unused alone is not a reason to archive: read each learning with `GET /v1/learnings/:id` (which counts a read) and archive only what no longer applies. Pages follow live usage, so collect every page of a `leastUsed` search before reading any result: a read moves that learning in the order, and a later page can return it again.
 
 ### Paths
 

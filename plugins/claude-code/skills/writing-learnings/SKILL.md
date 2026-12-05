@@ -67,6 +67,6 @@ Search the paths you would use and the key terms across the repository (`using-l
 
 Similarity is a lead. Without evidence that one is redundant, leave both active. Use `get` before updating or archiving, and on a version conflict re-read and reassess. If an `add` returns no ID, look for the saved learning before retrying: search with `since` set to just before the call, or with `contains` holding a distinctive phrase from the title, and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`.
 
-To review unused learnings, search with `unusedSince` (a date) or `maxSearchHits: 0`, and `order: "leastUsed"`, then `get` each and archive the ones that no longer apply. Such a search counts no search hits. Unused alone is not a reason to archive: a rare but correct gotcha stays.
+To review unused learnings, search with `unusedSince` (a date) or `maxSearchHits: 0`, and `order: "leastUsed"`. Follow `nextCursor` to the last page before you `get` any result: a `get` counts a read, which moves that learning in this order, so reading between pages can return it again. Then `get` each and archive the ones that no longer apply. Such a search counts no search hits. Unused alone is not a reason to archive: a rare but correct gotcha stays.
 
 See [tool examples](references/tool-examples.md) for argument shapes and an archive walkthrough.
