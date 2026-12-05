@@ -14,7 +14,7 @@ Commands:
   --help                Show this help
 
 JSON is an object matching the API contract. The CLI reads no git state: pass
-repository paths and any branch or commit in the JSON. Set AGENT_LEARNINGS_URL and
+repository paths in the JSON, and a branch or commit in a learning's source. Set AGENT_LEARNINGS_URL and
 AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
 `;
 
