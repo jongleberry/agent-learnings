@@ -41,9 +41,11 @@ export const sql = {
   get: readQuery('get-learning'),
   history: readQuery('learning-history'),
   link: readQuery('insert-link'),
+  overview: readQuery('overview'),
   provision: readQuery('provision-machine'),
   recordUsage: readQuery('record-usage'),
   search: readQuery('search-learnings'),
+  stalePaths: readQuery('stale-paths'),
   update: readQuery('update-learning'),
 };
 
@@ -53,3 +55,11 @@ export const embeddingSql = {
   reject: readQuery('reject-embeddings'),
   sweep: readQuery('sweep-embeddings'),
 };
+
+/** The SQL parameters of a branches filter: whether the default branch matches, and the names. */
+export function branchFilter(branches: '*' | (string | null)[]): [boolean, string[] | null] {
+  return [
+    branches !== '*' && branches.includes(null),
+    branches === '*' ? null : branches.filter((branch) => branch !== null),
+  ];
+}

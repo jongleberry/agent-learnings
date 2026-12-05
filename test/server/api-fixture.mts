@@ -61,6 +61,8 @@ export function fixture(embed?: Embed, limits?: { title: number; description: nu
     link: vi.fn().mockResolvedValue(true),
     search: vi.fn().mockResolvedValue({ results: [summary], next: null }),
     recordUsage: vi.fn().mockResolvedValue(undefined),
+    stalePaths: vi.fn().mockResolvedValue([]),
+    overview: vi.fn().mockResolvedValue({ active: 0, archived: 0, byBranch: [], folders: [] }),
   };
   const app = createApi(store, { embed, enqueueEmbed, limits });
   const request = async (method: string, path: string, body?: unknown) =>

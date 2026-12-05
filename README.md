@@ -60,6 +60,8 @@ agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/paym
 
 Upload or install the matching plugin directory from [plugins](plugins/) in your client, with `agent-learnings` on its PATH. Alternatively, register `agent-learnings mcp` as a stdio MCP server and provide the API URL and token through its environment.
 
+`agent-learnings prune` reports learnings with saved paths that match no file (`staleScopes` names them; `allStale` is true when every path is stale, false when only some are); the agent pipes in the list, which the CLI never reads from git: `git ls-tree -r -z --name-only --full-tree HEAD | agent-learnings prune '{"repository":"Vouchington/Vouchington"}'`. `agent-learnings overview '{"repository":"Vouchington/Vouchington"}'` counts learnings per folder.
+
 The CLI returns JSON and accepts the same input objects as the HTTP and MCP tools. Run `agent-learnings --help` for the command list. Authenticated clients can read and mutate any repository stored in the service.
 
 ## Reference

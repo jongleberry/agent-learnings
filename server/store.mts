@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
-import type { Learning, LearningSummary } from '../shared/responses.mjs';
+import type { OverviewInput, StalePathsInput } from '../shared/maintenance-contracts.mjs';
+import type { Learning, LearningSummary, Overview, StaleLearning } from '../shared/responses.mjs';
 import type { QueryEmbedding } from './embeddings.mjs';
 import type { CursorPosition } from './search-cursor.mjs';
-import { readMigrations, sql } from './store-queries.mjs';
+import { branchFilter, readMigrations, sql } from './store-queries.mjs';
 import { transaction } from './store-transaction.mjs';
 
 type HistoryRow = {
@@ -195,8 +196,7 @@ export class Store {
       after?.timeKey ?? null,
       after?.id ?? null,
       limit + 1,
-      branches !== '*' && branches.includes(null),
-      branches === '*' ? null : branches.filter((branch) => branch !== null),
+      ...branchFilter(branches),
     ]);
     // The extra row only shows that another page follows; the page ends at the row before it.
     const last = rows.length > limit ? rows[limit - 1]! : undefined;
@@ -208,5 +208,26 @@ export class Store {
         ? { score: last.score, specificity: last.specificity, timeKey: last.timeKey, id: last.id }
         : null,
     };
+  }
+
+  /** Active learnings with a saved scope that matches none of the listed files. */
+  async stalePaths(input: StalePathsInput): Promise<StaleLearning[]> {
+    const { rows } = await this.pool.query<StaleLearning>(sql.stalePaths, [
+      input.repository,
+      input.files,
+      ...branchFilter(input.branches),
+    ]);
+    return rows;
+  }
+
+  /** Counts of a repository's learnings in total, per branch, and per folder. */
+  async overview(input: OverviewInput): Promise<Overview> {
+    const { rows } = await this.pool.query<Overview>(sql.overview, [
+      input.repository,
+      ...branchFilter(input.branches),
+      input.depth,
+    ]);
+    // An aggregate query returns exactly one row.
+    return rows[0]!;
   }
 }

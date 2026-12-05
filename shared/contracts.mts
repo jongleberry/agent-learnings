@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const repo = z
+export const repo = z
   .string()
   .regex(/^(?:[a-z\d.-]+\/)?[a-z\d_.-]+\/[a-z\d_.-]+$/i)
   .max(255)
@@ -101,6 +101,14 @@ export const learningInputSchema = z.strictObject({
     ),
 });
 
+/** Which branches a read covers; shared by search, stale-path reports, and the overview. */
+export const branches = z
+  .union([z.literal('*'), z.array(branchName.nullable()).min(1).max(20)])
+  .default([null])
+  .describe(
+    'Which branches to cover: null is the default branch, a name is an unmerged branch. Default [null]. On a PR branch pass [null, "<branch>"]; to list one branch\'s learnings for promotion pass ["<branch>"]; "*" covers every branch.',
+  );
+
 const searchText = z.string().trim().min(1).max(3000);
 export const searchSchema = z
   .strictObject({
@@ -133,12 +141,7 @@ export const searchSchema = z
     semanticSearch: searchText
       .optional()
       .describe('Ranks the results by meaning; never removes a result. Not with since.'),
-    branches: z
-      .union([z.literal('*'), z.array(branchName.nullable()).min(1).max(20)])
-      .default([null])
-      .describe(
-        'Which branches to search: null is the default branch, a name is an unmerged branch. Default [null]. On a PR branch pass [null, "<branch>"]; to list one branch\'s learnings for promotion pass ["<branch>"]; "*" searches every branch.',
-      ),
+    branches,
     archived: z
       .boolean()
       .default(false)

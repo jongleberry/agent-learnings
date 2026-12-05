@@ -9,6 +9,7 @@ import {
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
+import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
 import { operate } from './cli-api.mjs';
 
 function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
@@ -73,6 +74,24 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'link',
     { description: 'Link learnings', inputSchema: { id: z.string().min(1), input: linkSchema } },
     ({ id, input }) => result('link', id, input),
+  );
+  server.registerTool(
+    'stale_paths',
+    {
+      description:
+        "Report active learnings whose saved paths match none of the given files (a checkout's file list, such as `git -c core.quotePath=false ls-tree -r --name-only --full-tree HEAD`). Reports only; update or archive what it returns.",
+      inputSchema: { input: stalePathsSchema },
+    },
+    ({ input }) => result('stale-paths', undefined, input),
+  );
+  server.registerTool(
+    'overview',
+    {
+      description:
+        "Count a repository's learnings: active, archived, per branch, and per folder to a depth.",
+      inputSchema: { input: overviewSchema },
+    },
+    ({ input }) => result('overview', undefined, input),
   );
   return server;
 }

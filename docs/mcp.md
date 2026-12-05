@@ -8,15 +8,17 @@ Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARN
 
 All successful tools return the HTTP response body under `structuredContent.result` and include a JSON text copy in `content`. Tool failures set `isError: true` and provide text. MCP clients may add a namespace to the tool names shown here.
 
-| Tool      | Arguments                                                                                                                                         | Result under `structuredContent.result`     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `search`  | `{input: {repository, paths?, exactPaths?, contains?, textSearch?, semanticSearch?, branches?, archived?, excludeIds?, since?, cursor?, limit?}}` | `{results, nextCursor, ranking}`            |
-| `get`     | `{id}`                                                                                                                                            | Current learning                            |
-| `history` | `{id}`                                                                                                                                            | Array of revisions, oldest first            |
-| `add`     | `{input: {repository, paths, title, description, markdown, source, branch?}}`                                                                     | `{learning, similar, similarity, indexing}` |
-| `update`  | `{id, input: {repository, paths, title, description, markdown, source, branch?, version, note}}`                                                  | Revised learning with `indexing`            |
-| `archive` | `{id, input: {version, note, source, relatedId?}}`                                                                                                | Archived learning                           |
-| `link`    | `{id, input: {targetId, reason, source}}`                                                                                                         | `{linked: true}`                            |
+| Tool          | Arguments                                                                                                                                         | Result under `structuredContent.result`                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `search`      | `{input: {repository, paths?, exactPaths?, contains?, textSearch?, semanticSearch?, branches?, archived?, excludeIds?, since?, cursor?, limit?}}` | `{results, nextCursor, ranking}`                         |
+| `stale_paths` | `{input: {repository, files, branches?}}`                                                                                                         | `{results}`: learnings with `staleScopes` and `allStale` |
+| `overview`    | `{input: {repository, branches?, depth?}}`                                                                                                        | `{active, archived, byBranch, folders}`                  |
+| `get`         | `{id}`                                                                                                                                            | Current learning                                         |
+| `history`     | `{id}`                                                                                                                                            | Array of revisions, oldest first                         |
+| `add`         | `{input: {repository, paths, title, description, markdown, source, branch?}}`                                                                     | `{learning, similar, similarity, indexing}`              |
+| `update`      | `{id, input: {repository, paths, title, description, markdown, source, branch?, version, note}}`                                                  | Revised learning with `indexing`                         |
+| `archive`     | `{id, input: {version, note, source, relatedId?}}`                                                                                                | Archived learning                                        |
+| `link`        | `{id, input: {targetId, reason, source}}`                                                                                                         | `{linked: true}`                                         |
 
 Every learning or search result an MCP tool returns includes `usage: {searchHits, reads, lastUsedAt}`. The `search` tool counts the learnings it returns and `get` counts a read; the `similar` list from `add`, `history`, and writes do not count. See [usage](api.md#usage).
 
@@ -41,6 +43,16 @@ Search covers the default branch unless `branches` says otherwise: on a pull-req
 Results carry each learning's `description`, not its Markdown: `get` the ones that apply. `limit` defaults to 10 and accepts at most 50. When `nextCursor` is not `null`, more learnings match; prefer narrowing the search (a `textSearch`, a `contains`, fewer paths) over paging, and pass `nextCursor` as `cursor` with the same filters when you need the next page. Each request accepts at most 500 paths and a 128 KiB body.
 
 When planning with approximate paths, use folders with a trailing `/`. Add `semanticSearch` with a task description to rank topical matches by meaning, `textSearch` to require words, and `contains` (at least 3 characters each) for verbatim error text, identifiers, flags, and file names that full-text search would stem or split. Check the returned `ranking`: without `semantic` in it, the order does not reflect meaning.
+
+## Clean up stale paths
+
+The agent runs git, so pass the checkout's file list to `stale_paths`; it reports learnings whose paths match no file and never archives. From a shell, the CLI reads the list from stdin: `git ls-tree -r -z --name-only --full-tree HEAD | agent-learnings prune '{"repository":"example/payments"}'`. The list holds up to 100000 files. See [stale paths and overview](api.md#stale-paths-and-overview).
+
+```json
+{ "input": { "repository": "example/payments", "files": ["src/payments/retry.ts", "README.md"] } }
+```
+
+`overview` counts learnings per folder (`{input: {repository, depth?}}`) to show where they concentrate.
 
 ## Archive a duplicate
 

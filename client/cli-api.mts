@@ -5,6 +5,7 @@ import {
   searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
+import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
 
 async function request(
   method: string,
@@ -37,6 +38,10 @@ export async function operate(
   if (operation === 'add')
     return request('POST', '/v1/learnings', learningInputSchema.parse(input), env);
   if (operation === 'search') return request('POST', '/v1/search', searchSchema.parse(input), env);
+  if (operation === 'stale-paths')
+    return request('POST', '/v1/stale-paths', stalePathsSchema.parse(input), env);
+  if (operation === 'overview')
+    return request('POST', '/v1/overview', overviewSchema.parse(input), env);
   if (!id) throw new Error(`${operation} requires an id`);
   const path = `/v1/learnings/${encodeURIComponent(id)}`;
   switch (operation) {
