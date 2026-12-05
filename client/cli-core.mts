@@ -1,13 +1,11 @@
-import { changedPaths, operate } from './cli-api.mjs';
+import { operate } from './cli-api.mjs';
 
-const help = `Usage: agent-learnings <command> [id] [JSON] [--changed [--base REF]]
+const help = `Usage: agent-learnings <command> [id] [JSON]
 
 Commands:
   add JSON              Create a learning
   get ID                Get a learning
   search JSON           Search learnings
-  --changed             Add paths from git diff HEAD
-  --base REF            With --changed, compare merge base of REF and HEAD to HEAD
   history ID            Get a learning's history
   update ID JSON        Update a learning
   archive ID JSON       Archive a learning
@@ -15,7 +13,8 @@ Commands:
   mcp                   Run the MCP stdio server
   --help                Show this help
 
-JSON is an object matching the API contract. Set AGENT_LEARNINGS_URL and
+JSON is an object matching the API contract. The CLI reads no git state: pass
+repository paths and any branch or commit in the JSON. Set AGENT_LEARNINGS_URL and
 AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
 `;
 
@@ -36,37 +35,9 @@ export async function runCli(
     throw new Error(`Unknown command: ${command}`);
   const hasId = !['add', 'search'].includes(command);
   const hasBody = !['get', 'history'].includes(command);
-  const changed = command === 'search' && rest.includes('--changed');
-  const baseIndex = rest.indexOf('--base');
-  let base: string | undefined;
-  if (baseIndex !== -1) {
-    base = rest[baseIndex + 1];
-    if (!changed || !base || base.startsWith('-') || rest.lastIndexOf('--base') !== baseIndex)
-      throw new Error('--base requires --changed and one ref');
-  }
-  const values = rest.filter(
-    (value, index) =>
-      !(changed && value === '--changed') &&
-      index !== baseIndex &&
-      (baseIndex === -1 || index !== baseIndex + 1),
-  );
-  if (values.length !== Number(hasId) + Number(hasBody))
+  if (rest.length !== Number(hasId) + Number(hasBody))
     throw new Error(`Invalid arguments for ${command}; see --help`);
-  const id = hasId ? values[0] : undefined;
-  let input: unknown = hasBody ? JSON.parse(values[Number(hasId)]!) : undefined;
-  if (changed) {
-    if (!input || typeof input !== 'object' || Array.isArray(input))
-      throw new Error('Search JSON must be an object');
-    const search = input as { paths?: string[] };
-    if (
-      search.paths !== undefined &&
-      (!Array.isArray(search.paths) || !search.paths.every((path) => typeof path === 'string'))
-    )
-      throw new Error('Search paths must be strings');
-    input = {
-      ...search,
-      paths: [...new Set([...(search.paths ?? []), ...(await changedPaths(process.cwd(), base))])],
-    };
-  }
+  const id = hasId ? rest[0] : undefined;
+  const input: unknown = hasBody ? JSON.parse(rest[Number(hasId)]!) : undefined;
   return JSON.stringify(await operate(command, id, input, env));
 }

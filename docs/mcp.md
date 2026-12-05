@@ -24,7 +24,7 @@ The [HTTP reference](api.md) defines each input and the search and versioning be
 
 ## Search a diff
 
-Call `search` with the changed paths. A path without a leading `/` is read from the repository root, so paths from `git diff --name-only` work as they are. Include both sides of a rename when either could have a saved lesson.
+The service and its clients read no git state, so the agent passes the paths it wants learnings for. To review a diff, call `search` with the changed files you are reviewing. A path without a leading `/` is read from the repository root, so paths from your own `git diff --name-only` work as they are. Include both sides of a rename when either could have a saved lesson.
 
 ```json
 {

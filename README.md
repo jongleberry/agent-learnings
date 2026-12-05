@@ -55,7 +55,6 @@ Install the CLI with `npm install --global agent-learnings` when available on np
 
 ```sh
 agent-learnings search '{"repository":"Vouchington/Vouchington","paths":["/src/payments/charge.ts"]}'
-agent-learnings search '{"repository":"Vouchington/Vouchington"}' --changed --base origin/main
 agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/payments/"],"title":"Keep retries idempotent","description":"Reuse the idempotency key when retrying a charge.","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123}}'
 ```
 
