@@ -18,11 +18,31 @@ Commands:
   mcp                   Run the MCP stdio server
   --help                Show this help
 
-JSON is an object matching the API contract. The CLI reads no git state: pass
-repository paths in the JSON, a learning's branch, and a pull request or commit in its source. A
-search covers the default branch unless it passes branches. A search with unusedSince,
-maxSearchHits, maxReads, or order "leastUsed" reviews usage and counts no search hits. Set AGENT_LEARNINGS_URL and
-AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
+JSON is the inner object of the API contract (docs/api.md), passed as one argument.
+Set AGENT_LEARNINGS_URL and AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
+
+The CLI reads no git state: pass the repository (owner/name), paths, branches, and a pull request
+or commit in a learning's source yourself. Paths are read from the repository root: src/a.ts is
+/src/a.ts, a trailing / names a folder, and a saved scope may be a glob such as /**/*.test.ts.
+A search's paths match those files and folders, anything under a requested folder, their parent
+folders, a glob that matches them, and /.
+search filters: paths, contains (verbatim, 3 or more characters) and textSearch (stemmed words)
+narrow; semanticSearch only ranks (check the returned ranking). A search covers the default
+branch unless it passes branches: [null, "<branch>"] adds a branch, "*" covers all, and each
+result's branch says where it applies. Results carry a description, not the Markdown: get the
+ones that apply. Pass nextCursor as cursor, with the same filters, for the next page; since
+returns oldest first. A search with unusedSince, maxSearchHits, maxReads, or order "leastUsed"
+reviews usage and counts no search hits; get counts a read.
+add returns {learning, similar, similarity}. update takes the complete learning plus the
+version you read and a note; on a version conflict get it again. archive takes {version, note,
+relatedId?, source}; link takes {targetId, reason, source}. source holds harness, model,
+sessionId, and optionally pr, commit, and evidence. A request holds at most 500 paths and 128 KiB;
+prune takes up to 100000 files in 16 MiB. On HTTP 413 only a search may be split, into searches
+over fewer paths. Never split add, update, or prune: a split update saves only some of its paths,
+and a partial file list reports live learnings as stale. Send one smaller complete request, or
+stop. From an unmerged branch, do not update or archive a default-branch learning. With
+embeddings enabled, semanticSearch text is sent to OpenAI: put no secret or personal data in any
+argument.
 
 prune only reports: it reads the repository's file list from stdin, one path per line, and
 prints the learnings with a saved path that matches none of them. Update or archive what it

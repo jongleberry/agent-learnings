@@ -4,7 +4,8 @@ export const repo = z
   .string()
   .regex(/^(?:[a-z\d.-]+\/)?[a-z\d_.-]+\/[a-z\d_.-]+$/i)
   .max(255)
-  .transform((value) => value.toLowerCase());
+  .transform((value) => value.toLowerCase())
+  .describe('The repository as `owner/name`.');
 
 /** Characters as a person counts them: an emoji or an accented letter is one. */
 export const characters = (text: string) => [...new Intl.Segmenter().segment(text)].length;
@@ -62,18 +63,27 @@ const branchName = z
   );
 
 export const idSchema = z.uuid();
-const note = z.string().trim().min(1).max(2048);
-const sourceSchema = z.strictObject({
-  harness: z.string().trim().min(1).max(100),
-  model: z.string().trim().min(1).max(100),
-  sessionId: z.string().trim().min(1).max(255),
-  pr: z.int().positive().optional(),
-  commit: z
-    .string()
-    .regex(/^[a-f\d]{7,64}$/i)
-    .optional(),
-  evidence: z.string().trim().min(1).max(2048).optional(),
-});
+const note = z.string().trim().min(1).max(2048).describe('What changed and what you verified.');
+const sourceSchema = z
+  .strictObject({
+    harness: z.string().trim().min(1).max(100).describe('The agent harness, such as claude-code.'),
+    model: z.string().trim().min(1).max(100).describe('The model that wrote this.'),
+    sessionId: z.string().trim().min(1).max(255).describe('The agent session id.'),
+    pr: z.int().positive().optional().describe('The pull request number; the agent passes it.'),
+    commit: z
+      .string()
+      .regex(/^[a-f\d]{7,64}$/i)
+      .optional()
+      .describe('A commit SHA; the agent passes it, the service reads no git state.'),
+    evidence: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2048)
+      .optional()
+      .describe('The error text, command, or link that lets another agent verify the claim.'),
+  })
+  .describe('Where this came from. It has no effect on search.');
 
 /**
  * The most characters a title or description may ever have. The service sets its own, lower caps
@@ -95,16 +105,21 @@ export const learningInputSchema = z.strictObject({
     .array(scope)
     .min(1)
     .max(500)
-    .describe('Root-anchored scopes; use ["/"] for guidance that applies to the whole repository.'),
-  title: capped(hardLimits.title),
+    .describe(
+      'Root-anchored scopes, at most 500: `src/a.ts` is `/src/a.ts`, a trailing `/` is a folder, a glob such as `/**/*.test.ts` covers a pattern, and `["/"]` is the whole repository.',
+    ),
+  title: capped(hardLimits.title).describe(
+    'The gotcha, specific enough to find by its symptom. The service caps it (100 characters by default).',
+  ),
   description: capped(hardLimits.description).describe(
-    'A short summary that search returns in place of the Markdown.',
+    'A short summary that search returns in place of the Markdown. The service caps it (500 characters by default).',
   ),
   markdown: z
     .string()
     .min(1)
     .max(12000)
-    .refine((value) => value.trim().length > 0),
+    .refine((value) => value.trim().length > 0)
+    .describe('When it applies, what to do, why, and the evidence.'),
   source: sourceSchema,
   branch: branchName
     .nullable()
@@ -125,16 +140,19 @@ export const branches = z
 // Revisions are PostgreSQL integers.
 const revisionVersion = z.int().positive().max(2_147_483_647);
 
-export const updateSchema = learningInputSchema.extend({ version: revisionVersion, note });
+const version = revisionVersion.describe('The version you read; a stale one is a conflict.');
+export const updateSchema = learningInputSchema.extend({ version, note });
 export const archiveSchema = z.strictObject({
-  version: revisionVersion,
+  version,
   note,
   source: sourceSchema,
-  relatedId: idSchema.optional(),
+  relatedId: idSchema
+    .optional()
+    .describe('The learning that replaces this one, or the duplicate you keep.'),
 });
 export const linkSchema = z.strictObject({
-  targetId: idSchema,
-  reason: note,
+  targetId: idSchema.describe('The learning to link to.'),
+  reason: note.describe('Why the two learnings are related.'),
   source: sourceSchema,
 });
 export type Source = z.infer<typeof sourceSchema>;
