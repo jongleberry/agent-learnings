@@ -26,6 +26,7 @@ describe('CLI API', () => {
         textSearch: 'hello',
         branches: [null],
         archived: false,
+        order: 'relevance',
         limit: 10,
       },
       'POST',

@@ -1,5 +1,5 @@
 import { HTTPException } from 'hono/http-exception';
-import type { SearchInput } from '../shared/contracts.mjs';
+import type { SearchInput } from '../shared/search-contract.mjs';
 import type { Learning, LearningSummary, Ranking, SearchResponse } from '../shared/responses.mjs';
 import { tryEmbed } from './embeddings.mjs';
 import type { Embed } from './embeddings.mjs';
@@ -27,7 +27,7 @@ export async function searchPage(
       message: 'Semantic search is unavailable, so this page cannot continue; search again',
     });
   const ranking: Ranking = [
-    ...(input.textSearch === undefined ? [] : ['text' as const]),
+    ...(input.textSearch === undefined || input.order === 'leastUsed' ? [] : ['text' as const]),
     ...(query ? ['semantic' as const] : []),
   ];
   const page = await store.search(input, query, cursor?.position);

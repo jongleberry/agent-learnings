@@ -16,7 +16,7 @@ const globCharacters = /[*?]/;
  * A root-anchored repository path: `/` is the whole repository, a path ending in `/` is a folder,
  * and any other path is a file. A path without the leading `/` is read from the root.
  */
-const rootPath = z
+export const rootPath = z
   .string()
   .min(1)
   .max(1024)
@@ -34,7 +34,7 @@ const rootPath = z
 /** A saved scope may be a glob such as `/server/sql/*.sql` or `/**\/*.test.ts`. */
 const scope = rootPath;
 /** A path to search for names a file or folder; only saved scopes are globs. */
-const requestedPath = rootPath.refine(
+export const requestedPath = rootPath.refine(
   (value) => !globCharacters.test(value),
   'Search paths name files or folders; use exactPaths to find a glob scope',
 );
@@ -109,79 +109,6 @@ export const branches = z
     'Which branches to cover: null is the default branch, a name is an unmerged branch. Default [null]. On a PR branch pass [null, "<branch>"]; to list one branch\'s learnings for promotion pass ["<branch>"]; "*" covers every branch.',
   );
 
-const searchText = z.string().trim().min(1).max(3000);
-export const searchSchema = z
-  .strictObject({
-    repository: repo,
-    paths: z
-      .array(requestedPath)
-      .min(1)
-      .max(500)
-      .optional()
-      .describe(
-        'Files or folders. Matches learnings scoped to them, to a folder above them, to anything under a folder, or to the root.',
-      ),
-    exactPaths: z
-      .array(scope)
-      .min(1)
-      .max(500)
-      .optional()
-      .describe('Matches learnings saved with exactly one of these scopes. Not with paths.'),
-    contains: z
-      .array(z.string().max(3000))
-      .min(1)
-      .max(10)
-      .optional()
-      .describe(
-        'Literal, case-insensitive substrings of the title, description, or Markdown; every one must appear. Each needs at least 3 characters.',
-      ),
-    textSearch: searchText
-      .optional()
-      .describe('Full-text words that must appear (stemmed); also ranks the results.'),
-    semanticSearch: searchText
-      .optional()
-      .describe('Ranks the results by meaning; never removes a result. Not with since.'),
-    branches,
-    archived: z
-      .boolean()
-      .default(false)
-      .describe('false (default) searches active learnings, true archived ones.'),
-    excludeIds: z.array(idSchema).max(100).optional(),
-    since: z.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe('Only learnings saved at or after this time, oldest first.'),
-    cursor: z
-      .string()
-      .max(2000)
-      .optional()
-      .describe('The nextCursor of the previous page; send the same filters with it.'),
-    limit: z.int().min(1).max(50).default(10),
-  })
-  .superRefine((input, context) => {
-    if (input.paths && input.exactPaths)
-      context.addIssue({
-        code: 'custom',
-        path: ['exactPaths'],
-        message: 'Use paths or exactPaths, not both',
-      });
-    if (input.since !== undefined && input.semanticSearch !== undefined)
-      context.addIssue({
-        code: 'custom',
-        path: ['semanticSearch'],
-        message: 'since orders results by time, so it cannot be ranked by semanticSearch',
-      });
-    for (const [index, value] of (input.contains ?? []).entries()) {
-      // A literal keeps its spaces, so they count, but it needs some other character.
-      if (!value.trim() || characters(value) < 3)
-        context.addIssue({
-          code: 'custom',
-          path: ['contains', index],
-          message: 'A contains value needs at least 3 characters, not only spaces',
-        });
-    }
-  });
-
 // Revisions are PostgreSQL integers.
 const revisionVersion = z.int().positive().max(2_147_483_647);
 
@@ -199,4 +126,3 @@ export const linkSchema = z.strictObject({
 });
 export type Source = z.infer<typeof sourceSchema>;
 export type LearningInput = z.infer<typeof learningInputSchema>;
-export type SearchInput = z.infer<typeof searchSchema>;

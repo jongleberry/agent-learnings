@@ -2,10 +2,10 @@ import {
   archiveSchema,
   learningInputSchema,
   linkSchema,
-  searchSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
+import { searchSchema } from '../shared/search-contract.mjs';
 
 async function request(
   method: string,

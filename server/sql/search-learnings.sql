@@ -3,20 +3,33 @@
 -- appear), $5 textSearch or NULL, $6 query vector or NULL, $7 its model, $8 archived,
 -- $9 excludeIds, $10 since or NULL, $11-$14 the cursor (score, specificity, time key, id) or NULL,
 -- $15 rows to return, $16 whether default-branch learnings (branch IS NULL) match, $17 the branch
--- names that match or NULL for every branch.
+-- names that match or NULL for every branch, $18 unusedSince (a date) or NULL, $19 maxSearchHits or
+-- NULL, $20 maxReads or NULL, $21 whether the order is least used. Usage is summed only when a usage
+-- filter or the least-used order needs it; each result's usage comes from its own fragment.
 --
 -- Ranked order: reciprocal rank fusion of the text and semantic positions, then the most specific
 -- matching scope, then the most recently saved, then id. With `since` the order is oldest first:
--- the score and specificity are 0 and the time key is the negated save time.
+-- the score and specificity are 0 and the time key is the negated save time. In least-used order the
+-- same tuple compares descending, so each part is negated: the score is minus the uses (searchHits +
+-- reads), the specificity is minus the last used day number (0 for never used, which sorts first),
+-- and the time key is the negated save time; id still descends.
 WITH request AS (
   SELECT websearch_to_tsquery('pg_catalog.english', $5::text) AS words,
     ARRAY(
       SELECT '%' || replace(replace(replace(value, '\', '\\'), '%', '\%'), '_', '\_') || '%'
       FROM unnest($4::text[]) AS contained(value)
     ) AS patterns
+), used AS (
+  SELECT usage.learning_id, sum(usage.search_hits) AS search_hits, sum(usage.reads) AS reads,
+    max(usage.day) AS last_day
+  FROM learning_usage_daily AS usage JOIN learnings AS owner ON owner.id = usage.learning_id
+  WHERE owner.repository = $1
+    AND ($18::date IS NOT NULL OR $19::bigint IS NOT NULL OR $20::bigint IS NOT NULL OR $21::boolean)
+  GROUP BY usage.learning_id
 ), candidates AS (
   SELECT learning.id, learning.updated_at, learning.search_document, learning.embedding,
     learning.embedding_model,
+    COALESCE(used.search_hits, 0) + COALESCE(used.reads, 0) AS uses, used.last_day,
     ARRAY(
       SELECT saved.scope FROM unnest(learning.paths) AS saved(scope)
       WHERE ($2::text[] IS NOT NULL AND EXISTS (
@@ -29,10 +42,14 @@ WITH request AS (
     ) AS matched_paths,
     request.words
   FROM learnings AS learning CROSS JOIN request
+    LEFT JOIN used ON used.learning_id = learning.id
   WHERE learning.repository = $1 AND learning.archived = $8
     AND NOT learning.id = ANY($9::uuid[])
     AND ($17::text[] IS NULL OR learning.branch = ANY($17::text[]) OR ($16::boolean AND learning.branch IS NULL))
     AND ($10::timestamptz IS NULL OR learning.updated_at >= $10::timestamptz)
+    AND ($18::date IS NULL OR used.last_day IS NULL OR used.last_day < $18::date)
+    AND ($19::bigint IS NULL OR used.search_hits IS NULL OR used.search_hits <= $19::bigint)
+    AND ($20::bigint IS NULL OR used.reads IS NULL OR used.reads <= $20::bigint)
     AND ($5::text IS NULL OR learning.search_document @@ request.words)
     AND NOT EXISTS (
       SELECT 1 FROM unnest(request.patterns) AS contained(pattern)
@@ -42,19 +59,20 @@ WITH request AS (
       )
     )
 ), filtered AS (
-  SELECT id, updated_at, search_document, embedding, embedding_model, matched_paths, words
+  SELECT id, updated_at, search_document, embedding, embedding_model, matched_paths, words, uses,
+    last_day
   FROM candidates
   -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text path scopes, not uuids
   WHERE ($2::text[] IS NULL AND $3::text[] IS NULL) OR cardinality(matched_paths) > 0
 ), signals AS (
-  SELECT id, updated_at, matched_paths,
+  SELECT id, updated_at, matched_paths, uses, last_day,
     CASE WHEN $5::text IS NOT NULL THEN ts_rank(search_document, words) END AS text_rank,
     CASE WHEN $6::text IS NOT NULL AND embedding_model = $7::text
       THEN NULLIF(embedding <=> $6::vector(1536), 'NaN'::double precision)
     END AS distance
   FROM filtered
 ), positioned AS (
-  SELECT id, updated_at, matched_paths, distance,
+  SELECT id, updated_at, matched_paths, distance, uses, last_day,
     CASE WHEN text_rank IS NOT NULL
       THEN row_number() OVER (ORDER BY text_rank DESC, id DESC)
     END AS text_position,
@@ -62,15 +80,17 @@ WITH request AS (
   FROM signals
 ), ranked AS (
   SELECT id, matched_paths,
-    CASE WHEN $10::timestamptz IS NOT NULL THEN 0::double precision ELSE
+    CASE WHEN $21::boolean THEN -uses::double precision
+    WHEN $10::timestamptz IS NOT NULL THEN 0::double precision ELSE
       COALESCE(1.0::double precision / (60 + text_position), 0)
       + CASE WHEN distance IS NOT NULL THEN 1.0::double precision / (60 + semantic_position) ELSE 0 END
     END AS score,
-    CASE WHEN $10::timestamptz IS NOT NULL THEN 0 ELSE COALESCE((
+    CASE WHEN $21::boolean THEN -COALESCE(last_day - DATE '1970-01-01', 0)
+    WHEN $10::timestamptz IS NOT NULL THEN 0 ELSE COALESCE((
       SELECT max(char_length(learning_scope_prefix(matched.scope)))
       FROM unnest(matched_paths) AS matched(scope)
     ), 0) END AS specificity,
-    CASE WHEN $10::timestamptz IS NOT NULL THEN -extract(epoch FROM updated_at)
+    CASE WHEN $10::timestamptz IS NOT NULL OR $21::boolean THEN -extract(epoch FROM updated_at)
       ELSE extract(epoch FROM updated_at)
     END AS time_key
   FROM positioned

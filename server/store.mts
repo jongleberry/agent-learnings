@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
-import type { LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
+import type { LearningInput, Source } from '../shared/contracts.mjs';
 import type { OverviewInput, StalePathsInput } from '../shared/maintenance-contracts.mjs';
+import type { SearchInput } from '../shared/search-contract.mjs';
 import type { Learning, LearningSummary, Overview, StaleLearning } from '../shared/responses.mjs';
 import type { QueryEmbedding } from './embeddings.mjs';
 import type { CursorPosition } from './search-cursor.mjs';
@@ -21,8 +22,11 @@ function hashToken(token: string): Buffer {
 type SearchRow = LearningSummary & CursorPosition;
 
 /** The filters of a search, without its page position. */
-export type SearchFilters = Omit<SearchInput, 'cursor' | 'archived' | 'limit' | 'branches'> &
-  Partial<Pick<SearchInput, 'archived' | 'limit' | 'branches'>>;
+export type SearchFilters = Omit<
+  SearchInput,
+  'cursor' | 'archived' | 'limit' | 'branches' | 'order'
+> &
+  Partial<Pick<SearchInput, 'archived' | 'limit' | 'branches' | 'order'>>;
 
 /** One page of results, and where it ended when another page follows. */
 export interface SearchPage {
@@ -197,6 +201,10 @@ export class Store {
       after?.id ?? null,
       limit + 1,
       ...branchFilter(branches),
+      filters.unusedSince ?? null,
+      filters.maxSearchHits ?? null,
+      filters.maxReads ?? null,
+      filters.order === 'leastUsed',
     ]);
     // The extra row only shows that another page follows; the page ends at the row before it.
     const last = rows.length > limit ? rows[limit - 1]! : undefined;

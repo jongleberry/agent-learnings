@@ -194,6 +194,26 @@ describe('REST contract', () => {
     expect(store.recordUsage).not.toHaveBeenCalled();
   });
 
+  it('counts no search hits for a maintenance search', async () => {
+    const { request, store } = fixture();
+    const repository = input.repository;
+    for (const filters of [
+      { unusedSince: '2026-12-01' },
+      { maxSearchHits: 0 },
+      { maxReads: 3 },
+      { order: 'leastUsed' },
+    ]) {
+      store.search.mockResolvedValueOnce({ results: [summary], next: null });
+      // oxlint-disable-next-line no-await-in-loop -- each search is checked on its own
+      expect((await request('POST', '/v1/search', { repository, ...filters })).status).toBe(200);
+    }
+    expect(store.search).toHaveBeenCalledTimes(4);
+    expect(store.recordUsage).not.toHaveBeenCalled();
+    store.search.mockResolvedValueOnce({ results: [summary], next: null });
+    await request('POST', '/v1/search', { repository, order: 'relevance' });
+    expect(store.recordUsage).toHaveBeenCalledExactlyOnceWith('search', [id]);
+  });
+
   it('serves reads when counting usage fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { request, store } = fixture();
@@ -282,6 +302,7 @@ describe('REST contract', () => {
         paths: ['/src/a.ts', '/docs/'],
         branches: [null],
         archived: false,
+        order: 'relevance',
         limit: 10,
       },
       undefined,
@@ -297,7 +318,14 @@ describe('REST contract', () => {
     const ranked = await enabled.request('POST', '/v1/search', search);
     expect(await ranked.json()).toMatchObject({ ranking: ['text', 'semantic'] });
     expect(enabled.store.search).toHaveBeenCalledWith(
-      { ...search, semanticSearch: 'why', branches: [null], archived: false, limit: 10 },
+      {
+        ...search,
+        semanticSearch: 'why',
+        branches: [null],
+        archived: false,
+        order: 'relevance',
+        limit: 10,
+      },
       vectors,
       undefined,
     );
@@ -330,11 +358,18 @@ describe('REST contract', () => {
         { since: 'yesterday' },
         { limit: 51 },
         { mode: 'text' },
+        { order: 'leastUsed', since: '2026-12-01T00:00:00Z' },
+        { order: 'leastUsed', semanticSearch: 'why' },
+        { order: 'newest' },
+        { maxSearchHits: -1 },
+        { maxReads: 1.5 },
+        { unusedSince: '2026-12-01T00:00:00Z' },
+        { unusedSince: '2026-13-01' },
       ].map(
         async (filters) => (await request('POST', '/v1/search', { repository, ...filters })).status,
       ),
     );
-    expect(statuses).toEqual(Array.from({ length: 12 }, () => 400));
+    expect(statuses).toEqual(Array.from({ length: 19 }, () => 400));
     expect(store.search).not.toHaveBeenCalled();
     const accepted = await Promise.all(
       [
@@ -343,11 +378,13 @@ describe('REST contract', () => {
         { contains: ['😀😀😀'] },
         { since: '2026-12-01T00:00:00+02:00', textSearch: 'retry' },
         { archived: true },
+        { order: 'leastUsed', textSearch: 'retry', unusedSince: '2026-12-01' },
+        { maxSearchHits: 0, maxReads: 0 },
       ].map(
         async (filters) => (await request('POST', '/v1/search', { repository, ...filters })).status,
       ),
     );
-    expect(accepted).toEqual([200, 200, 200, 200, 200]);
+    expect(accepted).toEqual([200, 200, 200, 200, 200, 200, 200]);
   });
 
   it('continues a search from its cursor with the same filters and ranking', async () => {
@@ -371,7 +408,7 @@ describe('REST contract', () => {
       ranking: ['semantic'],
     });
     expect(store.search).toHaveBeenLastCalledWith(
-      { ...search, cursor, branches: [null], archived: false },
+      { ...search, cursor, branches: [null], archived: false, order: 'relevance' },
       vectors,
       position,
     );
