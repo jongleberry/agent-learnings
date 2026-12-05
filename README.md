@@ -84,6 +84,12 @@ If a security PR already locks the fixed version, add the exact exception to `pn
 
 This lockfile procedure covers source and container installs. To deliver a transitive fix to users who install the CLI with npm, publish with a dependency range that requires the fix and verify the resolved version in a fresh install of the packed CLI.
 
+### Release
+
+Run the Release workflow from the Actions tab and pick `patch`, `minor`, or `major`. It runs the lint and tests, bumps the version in `package.json` and both plugin manifests, pushes that commit and its tag to `main`, publishes that commit to npm with trusted publishing (no npm token), and then creates the GitHub release. Do not change `version` by hand in a pull request. If publishing or the GitHub release fails, open the run and use "Re-run failed jobs": starting a new run would bump the version again and leave a tag with nothing published.
+
+The push uses the organization's `RELEASE_TOKEN` secret, a token whose owner must be on the bypass list of the `main` ruleset: otherwise the push is rejected because the bump commit has not passed the required checks. npm trusts `release.yml` in this repository as the package's publisher; renaming the workflow file breaks publishing until the trusted publisher on npmjs.com is updated.
+
 ## License
 
 [MIT](LICENSE)
