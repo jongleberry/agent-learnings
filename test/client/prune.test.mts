@@ -27,6 +27,19 @@ describe('prune', () => {
     });
   });
 
+  it('reads NUL-separated paths from git -z, which never quotes a name', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(reply));
+    vi.stubGlobal('fetch', fetch);
+    const stdin = Readable.from(['src/a.ts\0docs/caf\u00e9.md\0with space.ts\0']);
+    expect(await runCli(['prune', '{"repository":"owner/repo"}'], env, stdin)).toBe(reply);
+    const [, init] = fetch.mock.calls[0]!;
+    expect(JSON.parse(z.string().parse(init.body)).files).toEqual([
+      '/src/a.ts',
+      '/docs/caf\u00e9.md',
+      '/with space.ts',
+    ]);
+  });
+
   it('reads byte chunks', async () => {
     vi.stubGlobal(
       'fetch',
@@ -39,7 +52,7 @@ describe('prune', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     const terminal = Object.assign(Readable.from([]), { isTTY: true });
-    await expect(runCli(prune, env, terminal)).rejects.toThrow('ls-files');
+    await expect(runCli(prune, env, terminal)).rejects.toThrow('ls-tree');
     await expect(runCli(prune, env, Readable.from(['\n']))).rejects.toThrow('no file paths');
     await expect(runCli(['prune'], env, Readable.from(['a']))).rejects.toThrow('Invalid arguments');
     await expect(runCli([...prune, 'extra'], env, Readable.from(['a']))).rejects.toThrow(
@@ -52,7 +65,7 @@ describe('prune', () => {
 
   it('shows the prune example in help', async () => {
     expect(await runCli(['--help'])).toContain(
-      `git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"owner/name"}'`,
+      `git ls-tree -r -z --name-only --full-tree HEAD | agent-learnings prune '{"repository":"owner/name"}'`,
     );
   });
 });

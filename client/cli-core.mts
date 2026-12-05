@@ -26,7 +26,7 @@ AGENT_LEARNINGS_TOKEN to configure the API endpoint and bearer token.
 prune only reports: it reads the repository's file list from stdin, one path per line, and
 prints the learnings with a saved path that matches none of them. Update or archive what it
 reports with the other commands. The list is at most 100000 files.
-  git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"owner/name"}'
+  git ls-tree -r -z --name-only --full-tree HEAD | agent-learnings prune '{"repository":"owner/name"}'
 `;
 
 export async function runCli(

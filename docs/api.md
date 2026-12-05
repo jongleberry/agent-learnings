@@ -64,7 +64,7 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
 
 ## Stale paths and overview
 
-`POST /v1/stale-paths` reports active learnings with a saved scope that matches none of the files you list. It only reports; update or archive what it returns with the normal operations. The service reads no git state, so the agent sends the file list of one checkout, such as the lines of `git -c core.quotePath=false ls-files` (by default git quotes non-ASCII names, which then match nothing). A `*` or `?` in a listed file is part of its name, never a glob.
+`POST /v1/stale-paths` reports active learnings with a saved scope that matches none of the files you list. It only reports; update or archive what it returns with the normal operations. The service reads no git state, so the agent sends the file list of one checkout, such as the committed tree from `git ls-tree -r -z --name-only --full-tree HEAD`: root-relative from any folder, and NUL-separated, so git never quotes a name. A `*` or `?` in a listed file is part of its name, never a glob.
 
 ```json
 {
@@ -74,7 +74,7 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
 }
 ```
 
-`files` holds 1 to 100000 repository paths. They are root-anchored like search paths (a leading `/` is optional), and name files: a glob character or a trailing `/` returns `400`, as does an empty list. `branches` works as in search and defaults to `[null]`, so only default-branch learnings are checked; a branch's learnings are judged against the same list, which is one checkout. A scope is live when it is `/`, a listed file, a folder with a listed file under it, or a glob that matches a listed file. This route accepts a body up to 16 MiB (100000 typical paths are about 5 MB); every other `/v1` route accepts 128 KiB.
+`files` holds 1 to 100000 repository paths. They are root-anchored like search paths (a leading `/` is optional), and name files: a trailing `/` returns `400`, as does an empty list. A `*` or `?` is a literal part of a file name. `branches` works as in search and defaults to `[null]`, so only default-branch learnings are checked; a branch's learnings are judged against the same list, which is one checkout. A scope is live when it is `/`, a listed file, a folder with a listed file under it, or a glob that matches a listed file. This route accepts a body up to 16 MiB (100000 typical paths are about 5 MB); every other `/v1` route accepts 128 KiB.
 
 The response is `{results}`, sorted all-stale first, then the least recently updated. Each result carries `id`, `repository`, `paths`, `title`, `description`, `branch`, `version`, `createdAt`, `updatedAt`, `usage`, `staleScopes` (the saved scopes that match no file, in saved order), and `allStale` (`true` when every saved scope is stale). A learning with only some stale scopes is included with `allStale: false`. Results are not paged.
 
