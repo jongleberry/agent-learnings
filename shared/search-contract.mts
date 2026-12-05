@@ -38,7 +38,11 @@ export const searchSchema = z
       .boolean()
       .default(false)
       .describe('false (default) searches active learnings, true archived ones.'),
-    excludeIds: z.array(idSchema).max(100).optional(),
+    excludeIds: z
+      .array(idSchema)
+      .max(100)
+      .optional()
+      .describe('Up to 100 learning ids to leave out.'),
     since: z.iso
       .datetime({ offset: true })
       .optional()
@@ -76,7 +80,7 @@ export const searchSchema = z
       .max(2000)
       .optional()
       .describe('The nextCursor of the previous page; send the same filters with it.'),
-    limit: z.int().min(1).max(50).default(10),
+    limit: z.int().min(1).max(50).default(10).describe('Page size, 1 to 50 (default 10).'),
   })
   .superRefine((input, context) => {
     if (input.paths && input.exactPaths)

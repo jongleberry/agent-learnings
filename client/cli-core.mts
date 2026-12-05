@@ -37,8 +37,12 @@ add returns {learning, similar, similarity}. update takes the complete learning 
 version you read and a note; on a version conflict get it again. archive takes {version, note,
 relatedId?, source}; link takes {targetId, reason, source}. source holds harness, model,
 sessionId, and optionally pr, commit, and evidence. A request holds at most 500 paths and 128 KiB;
-on HTTP 413 split it. With embeddings enabled, semanticSearch text is sent to OpenAI: put no
-secret or personal data in any argument.
+prune takes up to 100000 files in 16 MiB. On HTTP 413 only a search may be split, into searches
+over fewer paths. Never split add, update, or prune: a split update saves only some of its paths,
+and a partial file list reports live learnings as stale. Send one smaller complete request, or
+stop. From an unmerged branch, do not update or archive a default-branch learning. With
+embeddings enabled, semanticSearch text is sent to OpenAI: put no secret or personal data in any
+argument.
 
 prune only reports: it reads the repository's file list from stdin, one path per line, and
 prints the learnings with a saved path that matches none of them. Update or archive what it

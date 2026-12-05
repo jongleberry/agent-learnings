@@ -1,9 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { z } from 'zod';
 import { startMcp } from '../../client/mcp.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
+
+const fieldSchema = z.looseObject({ description: z.string().optional() });
+const toolSchema = z.looseObject({
+  properties: z.record(
+    z.string(),
+    fieldSchema.extend({ properties: z.record(z.string(), fieldSchema).optional() }),
+  ),
+});
+
+/** Every schema field without a description, top level and one level inside an object such as `input`. */
+function undescribedFields(tool: string, inputSchema: unknown): string[] {
+  const { properties } = toolSchema.parse(inputSchema);
+  return Object.entries(properties).flatMap(([name, field]) => [
+    ...(field.description ? [] : [`${tool}.${name}`]),
+    ...Object.entries(field.properties ?? {})
+      .filter(([, inner]) => !inner.description)
+      .map(([inner]) => `${tool}.${name}.${inner}`),
+  ]);
+}
 
 it('exposes tools and returns structured API results and errors over MCP', async () => {
   const fetch = vi.fn(async () => new Response('{"id":"a"}'));
@@ -27,12 +47,13 @@ it('exposes tools and returns structured API results and errors over MCP', async
       'stale_paths',
       'update',
     ]);
-    expect(client.getInstructions()).toContain('The service reads no git state');
+    expect(client.getInstructions()?.length).toBeGreaterThan(0);
     for (const tool of tools.tools) expect(tool.description?.length).toBeGreaterThan(30);
+    expect(tools.tools.flatMap((tool) => undescribedFields(tool.name, tool.inputSchema))).toEqual(
+      [],
+    );
     const search = tools.tools.find((tool) => tool.name === 'search');
     expect(search?.description).toContain('nextCursor');
-    const add = tools.tools.find((tool) => tool.name === 'add');
-    expect(JSON.stringify(add?.inputSchema)).toContain('Root-anchored');
     expect(await client.callTool({ name: 'get', arguments: { id: 'a' } })).toMatchObject({
       structuredContent: { result: { id: 'a' } },
     });

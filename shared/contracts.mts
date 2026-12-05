@@ -4,7 +4,8 @@ export const repo = z
   .string()
   .regex(/^(?:[a-z\d.-]+\/)?[a-z\d_.-]+\/[a-z\d_.-]+$/i)
   .max(255)
-  .transform((value) => value.toLowerCase());
+  .transform((value) => value.toLowerCase())
+  .describe('The repository as `owner/name`.');
 
 /** Characters as a person counts them: an emoji or an accented letter is one. */
 export const characters = (text: string) => [...new Intl.Segmenter().segment(text)].length;
@@ -99,7 +100,7 @@ const capped = (limit: number) =>
     .refine((value) => characters(value) <= limit, `Use at most ${limit} characters`);
 
 export const learningInputSchema = z.strictObject({
-  repository: repo.describe('The repository as `owner/name`.'),
+  repository: repo,
   paths: z
     .array(scope)
     .min(1)

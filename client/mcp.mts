@@ -18,10 +18,12 @@ const serverInstructions = [
   'The service reads no git state. Pass the repository (`owner/name`), the paths, the branches, and the pull request number or commit yourself.',
   'Paths are read from the repository root: `src/a.ts` and `/src/a.ts` are the same file, a trailing `/` names a folder, and `/` is the whole repository. A saved scope may be a glob such as `/**/*.test.ts`.',
   'Branches: a learning with `branch: null` applies to the default branch; a name marks an unmerged change. A search covers the default branch only unless it passes `branches`: `[null, "<branch>"]` adds one branch, `"*"` covers every branch.',
-  'A tool takes `{id?, input}`. Successful results are under `structuredContent.result`. A request holds at most 500 paths and 128 KiB (stale_paths allows more files); on HTTP 413 split the request.',
+  'A tool takes `{id?, input}`. Successful results are under `structuredContent.result`. A request holds at most 500 paths and 128 KiB; stale_paths takes up to 100000 files in 16 MiB. On HTTP 413 only a search may be split, into searches over fewer paths. Never split `add`, `update`, or `stale_paths`: a split update saves only some of its paths, and a partial file list reports live learnings as stale. Send one smaller complete request, or stop.',
   'Each `source` holds `harness`, `model`, and `sessionId`, and may add `pr`, `commit`, and `evidence`.',
   'Never put a secret, token, credential, or personal data in any argument. With embeddings enabled, `semanticSearch` text is sent to OpenAI.',
 ].join('\n');
+
+const learningId = z.string().min(1).describe('The learning id.');
 
 function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
   const server = new McpServer(
@@ -49,7 +51,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         'Create a learning scoped to `paths` of one repository. Returns `{learning, similar, similarity}`: read each `similar` entry before keeping a near-duplicate. The service caps the title and description (100 and 500 characters by default).',
-      inputSchema: { input: learningInputSchema },
+      inputSchema: { input: learningInputSchema.describe('The learning to create.') },
     },
     ({ input }) => result('add', undefined, input),
   );
@@ -58,7 +60,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         'Get one learning in full, with its Markdown, by id. A get counts as a read in its usage.',
-      inputSchema: { id: z.string().min(1) },
+      inputSchema: { id: learningId },
     },
     ({ id }) => result('get', id),
   );
@@ -67,7 +69,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         'Search learnings. Every filter narrows the result (`paths`, `contains` verbatim text of 3 or more characters, `textSearch` stemmed words); `semanticSearch` only ranks, so check `ranking`: without `semantic` the order does not reflect meaning. `paths` matches learnings scoped to those files or folders, to anything under a requested folder, to their parent folders, to a glob that matches them, and to `/`. `branches` defaults to the default branch only (`null` is the default branch; `[null, "<branch>"]` adds one; `"*"` covers all); each result carries its `branch`. Results carry a `description`, not the Markdown: `get` the ones that apply. A non-null `nextCursor` means more match: pass it as `cursor` with the same filters. `since` returns oldest first. To review usage, `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` count no search hits.',
-      inputSchema: { input: searchSchema },
+      inputSchema: { input: searchSchema.describe('The search: a repository and filters.') },
     },
     ({ input }) => result('search', undefined, input),
   );
@@ -75,7 +77,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'history',
     {
       description: "Get a learning's revisions, oldest first.",
-      inputSchema: { id: z.string().min(1) },
+      inputSchema: { id: learningId },
     },
     ({ id }) => result('history', id),
   );
@@ -83,8 +85,11 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'update',
     {
       description:
-        'Update a learning. Takes the complete learning (`repository`, `paths`, `title`, `description`, `markdown`, `source`, `branch`) plus the `version` you read and a `note` saying what changed; keep the fields you want to keep. On a version conflict, `get` it again and reassess.',
-      inputSchema: { id: z.string().min(1), input: updateSchema },
+        'Update a learning. Takes the complete learning (`repository`, `paths`, `title`, `description`, `markdown`, `source`, `branch`) plus the `version` you read and a `note` saying what changed; keep the fields you want to keep. On a version conflict, `get` it again and reassess. From an unmerged branch, do not update or archive a default-branch learning (`branch: null`): `add` a branch learning and `link` it.',
+      inputSchema: {
+        id: learningId,
+        input: updateSchema.describe('The complete learning, its `version`, and a `note`.'),
+      },
     },
     ({ id, input }) => result('update', id, input),
   );
@@ -92,8 +97,11 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'archive',
     {
       description:
-        'Archive a learning that no longer applies. Takes `{version, note, relatedId?, source}`: `relatedId` is the learning that replaces or duplicates it.',
-      inputSchema: { id: z.string().min(1), input: archiveSchema },
+        'Archive a learning that no longer applies. Takes `{version, note, relatedId?, source}`: `relatedId` is the learning that replaces or duplicates it. From an unmerged branch, do not archive a default-branch learning (`branch: null`).',
+      inputSchema: {
+        id: learningId,
+        input: archiveSchema.describe('The `version` you read, a `note`, and the `source`.'),
+      },
     },
     ({ id, input }) => result('archive', id, input),
   );
@@ -102,7 +110,10 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         'Link two related learnings. Takes `{targetId, reason, source}` for the learning `id` and the one it relates to.',
-      inputSchema: { id: z.string().min(1), input: linkSchema },
+      inputSchema: {
+        id: learningId,
+        input: linkSchema.describe('The learning to link to, and why.'),
+      },
     },
     ({ id, input }) => result('link', id, input),
   );
@@ -111,7 +122,9 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         "Report active learnings whose saved paths match none of the given files (a checkout's file list, such as `git ls-tree -r -z --name-only --full-tree HEAD` split on NUL). Reports only, never archives; update or archive what it returns.",
-      inputSchema: { input: stalePathsSchema },
+      inputSchema: {
+        input: stalePathsSchema.describe('The repository and its complete file list.'),
+      },
     },
     ({ input }) => result('stale-paths', undefined, input),
   );
@@ -120,7 +133,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     {
       description:
         "Count a repository's learnings: `{active, archived, byBranch, folders}`, with folders grouped to a depth.",
-      inputSchema: { input: overviewSchema },
+      inputSchema: { input: overviewSchema.describe('The repository to count.') },
     },
     ({ input }) => result('overview', undefined, input),
   );
