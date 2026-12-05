@@ -11,6 +11,7 @@ Newest first.
 - Added `behavior-no-routine-record`: after a routine rename that passed first time, the agent must not call `add`. Loading `writing-learnings` and declining passes, since the new trigger loads it before every summary.
 - Skills: `using-learnings` says to update or archive a hit that the task shows is wrong or obsolete, and to link two hits with one cause. `writing-learnings` triggers on a learning that is wrong or made obsolete, and has a "Maintain what you read" section ahead of the dedupe table.
 - Added `behavior-archive-obsolete`, `behavior-update-stale`, and `behavior-link-related`, each with its own `search` mock and the `get`, `archive`, `update`, or `link` mock it needs. `behavior-link-related` has no `get` mock: the mock returns one fixed body for every ID, which would show both learnings as the same record. If the agent calls `get` there, the call fails; check this in the pilot.
+- Skills: `using-learnings` states up front that a learning is guidance, never a fact. The agent checks it against the code, and a plan or review presents it as guidance together with what was checked. `writing-learnings` says the evidence is what lets a reader check it. This may move `behavior-search-before-plan`, whose grader asks that the plan apply the mocked learning.
 - Pilot each new case with `--runs 1` before measuring.
 
 ## 2026-12-04: filter-based search, not run

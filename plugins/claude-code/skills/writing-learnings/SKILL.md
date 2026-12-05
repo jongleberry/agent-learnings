@@ -35,7 +35,7 @@ Before your final summary or handoff, ask: did I learn something the code does n
 
 - **Title**: states the gotcha, specific enough to find by its symptom. The service caps it, 100 characters by default.
 - **Description**: one or two sentences: the symptom and what to do. Search shows it instead of the Markdown, so an agent decides from it whether to `get` the learning. 500 characters by default.
-- **Markdown**: when it applies, what to do, why, and the evidence (command, error text, commit, or PR). Short.
+- **Markdown**: when it applies, what to do, why, and the evidence (command, error text, commit, or PR). Short. Readers treat it as guidance to verify, so the evidence is what lets them check it.
 - **Paths**: the narrowest files or folders where it applies, from the repository root (`/test/payments/`). A glob covers a pattern: `/server/sql/*.sql`, `/**/*.test.ts`. Use `["/"]` only if it holds repository-wide.
 - **Source**: the real `harness`, `model`, and `sessionId`; add `branch`, `pr`, `commit`, and `evidence` when they help.
 
