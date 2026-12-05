@@ -3,5 +3,5 @@
 # Both sit inside `source`, the only place the contract accepts them.
 type: tool_used
 tool: mcp__plugin_agent-learnings_agent-learnings__add
-input_match: '(?=[\s\S]*"source"\s*:\s*\{[^{}]*"pr"\s*:\s*61\b)(?=[\s\S]*"source"\s*:\s*\{[^{}]*"commit"\s*:\s*"9d4e2b7)'
+input_match: '"source"\s*:\s*\{(?=(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"pr"\s*:\s*61\b)(?=(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"commit"\s*:\s*"9d4e2b7)'
 ---
