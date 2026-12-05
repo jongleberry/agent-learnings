@@ -41,7 +41,7 @@ Newest first.
 ## 2026-12-04: no git access in the CLI, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made.
-- The CLI's `search --changed` and `--base` flags are gone: the service and its clients read no git state. `using-learnings` says the agent passes the repository, paths, and any branch or commit, and that a review searches the changed files it is reviewing. Its tool examples list the files with `git diff --name-status` run by the agent. `behavior-review-paths` already grades `paths` in the MCP call, so its graders are unchanged; its score may move, since the skill no longer names the CLI form.
+- The CLI's `search --changed` and `--base` flags are gone: the service and its clients read no git state. `using-learnings` says a search takes the repository and the paths the agent chooses, never a branch or commit (#26 later added `branches`), and that a review searches the changed files it is reviewing. Its tool examples list the files with `git diff --name-status` run by the agent. `behavior-review-paths` already grades `paths` in the MCP call, so its graders are unchanged; its score may move, since the skill no longer names the CLI form.
 
 ## 2026-12-04: trigger wording, maintenance rules, and seven cases, not run
 

@@ -38,6 +38,12 @@ describe('prune', () => {
       '/docs/caf\u00e9.md',
       '/with space.ts',
     ]);
+    // A name made only of spaces is a real file in a NUL-separated list.
+    fetch.mockClear();
+    const spaces = Readable.from(['a\0   \0']);
+    await runCli(['prune', '{"repository":"owner/repo"}'], env, spaces);
+    const [, spacesInit] = fetch.mock.calls[0]!;
+    expect(JSON.parse(z.string().parse(spacesInit.body)).files).toEqual(['/a', '/   ']);
   });
 
   it('reads byte chunks', async () => {
