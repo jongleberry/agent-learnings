@@ -6,6 +6,8 @@ Configure `AGENT_LEARNINGS_TOKEN` in the launch environment and set `AGENT_LEARN
 
 ## Tools
 
+The server sends instructions on connect, and each tool and schema field carries a description, so a client sees the argument shapes and semantics (paths, branches, filters, versions, `source`) without this page.
+
 All successful tools return the HTTP response body under `structuredContent.result` and include a JSON text copy in `content`. Tool failures set `isError: true` and provide text. MCP clients may add a namespace to the tool names shown here.
 
 | Tool          | Arguments                                                                                                                                                                                          | Result under `structuredContent.result`                  |
@@ -77,4 +79,4 @@ Read both learnings and use the current version of the one you are retiring. The
 
 If a mutation has a stale version, call `get` again and reassess the change. If no mutation result arrives, read the current learning by ID. For an `add` whose response was lost, look for the saved learning before retrying: search with `since` set to just before the call, or with `contains` holding a distinctive phrase from the title, and compare paths and guidance. Stop if a match is the learning you sent. If nothing matches, the outcome is still uncertain: retry once, and repeat the check later in the session to archive a duplicate, with the older record as `relatedId`, when both give the same guidance for the same paths. `indexing: "pending"` on `add` and `update` means the saved version still needs a vector. Every filter finds the learning at once, and `semanticSearch` ranks it once a running embedding worker has embedded it. Without a configured worker it stays pending.
 
-For when to search, create, revise, link, or archive, see the [`using-learnings`](../plugins/codex/skills/using-learnings/SKILL.md) and [`writing-learnings`](../plugins/codex/skills/writing-learnings/SKILL.md) plugin skills.
+For when to search, create, revise, link, or archive, see the `agent-journaling` plugin in the [`ratchet-stack`](https://github.com/jongleberry/ratchet-stack) marketplace. This repository's plugins register the MCP server only.

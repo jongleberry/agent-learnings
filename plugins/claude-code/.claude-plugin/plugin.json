@@ -1,6 +1,6 @@
 {
   "name": "agent-learnings",
-  "description": "Search and maintain repository lessons through agent-learnings.",
+  "description": "Registers the agent-learnings MCP server only. The agent-journaling plugin in the ratchet-stack marketplace says when to search and write.",
   "version": "0.2.0",
   "author": {
     "name": "jongleberry"

@@ -58,7 +58,7 @@ agent-learnings search '{"repository":"Vouchington/Vouchington","paths":["/src/p
 agent-learnings add '{"repository":"Vouchington/Vouchington","paths":["/src/payments/"],"title":"Keep retries idempotent","description":"Reuse the idempotency key when retrying a charge.","markdown":"Reuse the existing idempotency key when retrying a charge.","source":{"harness":"codex","model":"sol","sessionId":"review-123","pr":123},"branch":null}'
 ```
 
-Upload or install the matching plugin directory from [plugins](plugins/) in your client, with `agent-learnings` on its PATH. Alternatively, register `agent-learnings mcp` as a stdio MCP server and provide the API URL and token through its environment.
+Upload or install the matching plugin directory from [plugins](plugins/) in your client, with `agent-learnings` on its PATH. A plugin registers the MCP server only and holds no skills; install the `agent-journaling` plugin from the [`ratchet-stack`](https://github.com/jongleberry/ratchet-stack) marketplace for when to search and write. Alternatively, register `agent-learnings mcp` as a stdio MCP server and provide the API URL and token through its environment.
 
 `agent-learnings prune` reports learnings with saved paths that match no file (`staleScopes` names them; `allStale` is true when every path is stale, false when only some are); the agent pipes in the list, which the CLI never reads from git: `git ls-tree -r -z --name-only --full-tree HEAD | agent-learnings prune '{"repository":"Vouchington/Vouchington"}'`. `agent-learnings overview '{"repository":"Vouchington/Vouchington"}'` counts learnings per folder.
 
@@ -68,7 +68,7 @@ The CLI returns JSON and accepts the same input objects as the HTTP and MCP tool
 
 - [HTTP API](docs/api.md) for authentication, search filters, request bodies, and errors.
 - [MCP](docs/mcp.md) for client setup, tool arguments, and examples.
-- Agent skills: [`using-learnings`](plugins/codex/skills/using-learnings/SKILL.md) for searching while planning, implementing, and reviewing, [`writing-learnings`](plugins/codex/skills/writing-learnings/SKILL.md) for recording and maintaining learnings, and [`promoting-learnings`](plugins/codex/skills/promoting-learnings/SKILL.md) for promoting or archiving a branch's learnings after its pull request merges or closes.
+- When to search, write, and promote learnings: the `agent-journaling` plugin in the [`jongleberry/ratchet-stack`](https://github.com/jongleberry/ratchet-stack) marketplace. The plugins here register the MCP server only; the argument shapes ship in the MCP tool descriptions and server instructions.
 
 ## Development
 

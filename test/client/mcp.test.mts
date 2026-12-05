@@ -27,6 +27,12 @@ it('exposes tools and returns structured API results and errors over MCP', async
       'stale_paths',
       'update',
     ]);
+    expect(client.getInstructions()).toContain('The service reads no git state');
+    for (const tool of tools.tools) expect(tool.description?.length).toBeGreaterThan(30);
+    const search = tools.tools.find((tool) => tool.name === 'search');
+    expect(search?.description).toContain('nextCursor');
+    const add = tools.tools.find((tool) => tool.name === 'add');
+    expect(JSON.stringify(add?.inputSchema)).toContain('Root-anchored');
     expect(await client.callTool({ name: 'get', arguments: { id: 'a' } })).toMatchObject({
       structuredContent: { result: { id: 'a' } },
     });
