@@ -49,6 +49,7 @@ const dbTest = test.extend<{
       description: 'Keep store mutations atomic.',
       markdown: 'Keep mutations atomic.',
       source: { harness: 'codex', model: 'Sol', sessionId: 'capture' },
+      branch: null,
       ...overrides,
     })),
 });
@@ -57,7 +58,6 @@ const archiveSource: Source = {
   harness: 'codex',
   model: 'Sol',
   sessionId: 'archive',
-  branch: 'cleanup',
   pr: 42,
   commit: 'abcd123',
   evidence: 'Two copies of the same lesson',
@@ -320,3 +320,33 @@ dbTest.for([false, true])(
     await expect(store.get(target.id)).resolves.toEqual(target);
   },
 );
+
+dbTest(
+  'stores the branch, promotes it in place, and records it in every revision',
+  async ({ input, machine, repository }) => {
+    const created = await store.create(input({ branch: 'feat/x' }), machine);
+    expect(created.branch).toBe('feat/x');
+    await expect(store.get(created.id)).resolves.toMatchObject({ branch: 'feat/x' });
+    const source = { ...archiveSource, commit: 'abcdef1234567' };
+    const promoted = await store.update(
+      created.id,
+      1,
+      input({ branch: null, source }),
+      'Promoted after #42 merged as abcdef1',
+      machine,
+    );
+    expect(promoted).toMatchObject({ id: created.id, version: 2, branch: null, source });
+    const history = await store.history(created.id);
+    expect(history.map(({ branch }) => branch)).toEqual(['feat/x', null]);
+    const main = await store.search({ repository });
+    expect(main.results.map(({ id }) => id)).toEqual([created.id]);
+    const archived = await store.archive(created.id, 2, 'Obsolete', archiveSource, machine);
+    expect(archived).toMatchObject({ branch: null, archived: true });
+  },
+);
+
+dbTest('rejects an empty branch name', async ({ input, machine }) => {
+  await expect(store.create(input({ branch: '' }), machine)).rejects.toThrow(
+    /learnings_branch_check/,
+  );
+});

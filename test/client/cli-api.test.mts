@@ -9,6 +9,7 @@ const learning = {
   description: 'summary',
   markdown: 'body',
   source,
+  branch: null,
 };
 const env = { AGENT_LEARNINGS_URL: 'http://example.test/', AGENT_LEARNINGS_TOKEN: 'secret' };
 
@@ -20,7 +21,13 @@ describe('CLI API', () => {
     [
       'search',
       undefined,
-      { repository: 'owner/repo', textSearch: 'hello', archived: false, limit: 10 },
+      {
+        repository: 'owner/repo',
+        textSearch: 'hello',
+        branches: [null],
+        archived: false,
+        limit: 10,
+      },
       'POST',
       '/v1/search',
     ],

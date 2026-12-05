@@ -62,6 +62,7 @@ const searchTest = test.extend<Context>({
           description: `${title} summary`,
           markdown: 'Body.',
           source,
+          branch: null,
           ...overrides,
         },
         machine,
@@ -125,6 +126,7 @@ searchTest('reports the saved scopes that matched', async ({ repository, add }) 
       paths: ['/docs/', '/src/store.ts', '/test/'],
       title: 'Two scopes',
       description: 'Two scopes summary',
+      branch: null,
       version: 1,
       archived: false,
       createdAt: saved.createdAt,
@@ -299,6 +301,7 @@ searchTest(
         description: 'B summary',
         markdown: 'Edited.',
         source,
+        branch: null,
       },
       'Edit',
       machine,
@@ -319,6 +322,7 @@ searchTest('shows links to learnings in other repositories', async ({ add }) => 
       description: 'In another repository',
       markdown: 'Body.',
       source,
+      branch: null,
     },
     machine,
   );
@@ -331,4 +335,25 @@ searchTest('shows links to learnings in other repositories', async ({ add }) => 
   } finally {
     await pool.query('DELETE FROM learnings WHERE id = $1', [elsewhere.id]);
   }
+});
+
+searchTest('searches the default branch unless told otherwise', async ({ add, titles }) => {
+  await add('Main');
+  await add('Feature', { branch: 'feat/x' });
+  await add('Other', { branch: 'feat/y' });
+  await add('Cased', { branch: 'Feat/X' });
+  const sorted = async (filters: Partial<SearchFilters>) => (await titles(filters)).toSorted();
+  expect(await titles()).toEqual(['Main']);
+  expect(await titles({ branches: [null] })).toEqual(['Main']);
+  expect(await sorted({ branches: [null, 'feat/x'] })).toEqual(['Feature', 'Main']);
+  expect(await titles({ branches: ['feat/x'] })).toEqual(['Feature']);
+  expect(await sorted({ branches: ['feat/x', 'feat/y'] })).toEqual(['Feature', 'Other']);
+  expect(await sorted({ branches: '*' })).toEqual(['Cased', 'Feature', 'Main', 'Other']);
+  expect(await titles({ branches: ['missing'] })).toEqual([]);
+});
+
+searchTest('returns the branch on each result', async ({ repository, add }) => {
+  await add('Feature', { branch: 'feat/x' });
+  const { results } = await store.search({ repository, branches: '*' });
+  expect(results.map(({ branch }) => branch)).toEqual(['feat/x']);
 });

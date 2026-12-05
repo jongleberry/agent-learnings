@@ -22,6 +22,7 @@ const create = (title: string) =>
       description: `${title} summary`,
       markdown: `${title} body`,
       source,
+      branch: null,
     },
     machine,
   );
@@ -120,6 +121,7 @@ it('returns usage on search results, revisions, and archived learnings', async (
       description: 'Findable summary',
       markdown: 'changed',
       source,
+      branch: null,
     },
     'Edit',
     machine,

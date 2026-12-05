@@ -2,7 +2,8 @@
 -- $1 repository, $2 paths (hierarchical) or NULL, $3 exactPaths or NULL, $4 contains (all must
 -- appear), $5 textSearch or NULL, $6 query vector or NULL, $7 its model, $8 archived,
 -- $9 excludeIds, $10 since or NULL, $11-$14 the cursor (score, specificity, time key, id) or NULL,
--- $15 rows to return.
+-- $15 rows to return, $16 whether default-branch learnings (branch IS NULL) match, $17 the branch
+-- names that match or NULL for every branch.
 --
 -- Ranked order: reciprocal rank fusion of the text and semantic positions, then the most specific
 -- matching scope, then the most recently saved, then id. With `since` the order is oldest first:
@@ -30,6 +31,7 @@ WITH request AS (
   FROM learnings AS learning CROSS JOIN request
   WHERE learning.repository = $1 AND learning.archived = $8
     AND NOT learning.id = ANY($9::uuid[])
+    AND ($17::text[] IS NULL OR learning.branch = ANY($17::text[]) OR ($16::boolean AND learning.branch IS NULL))
     AND ($10::timestamptz IS NULL OR learning.updated_at >= $10::timestamptz)
     AND ($5::text IS NULL OR learning.search_document @@ request.words)
     AND NOT EXISTS (
@@ -81,7 +83,7 @@ WITH request AS (
   LIMIT $15
 )
 SELECT learning.id, learning.repository, learning.paths, learning.title, learning.description,
-  learning.version, learning.archived, to_json(learning.created_at) #>> '{}' AS "createdAt",
+  learning.branch, learning.version, learning.archived, to_json(learning.created_at) #>> '{}' AS "createdAt",
   to_json(learning.updated_at) #>> '{}' AS "updatedAt", page.matched_paths AS "matchedPaths",
   /* fragment:link-summaries */ AS links, /* fragment:learning-usage */ AS usage,
   page.score, page.specificity, page.time_key::text AS "timeKey"

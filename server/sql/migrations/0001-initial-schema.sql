@@ -68,6 +68,7 @@ CREATE TABLE learnings (
   description text NOT NULL,
   markdown text NOT NULL,
   source jsonb NOT NULL,
+  branch text CONSTRAINT learnings_branch_check CHECK (branch <> ''),
   version integer NOT NULL DEFAULT 1,
   archived boolean NOT NULL DEFAULT false,
   note text,
@@ -93,6 +94,8 @@ CREATE TABLE learnings (
 
 COMMENT ON COLUMN learnings.paths IS
   'Root-anchored scopes the learning applies to; `/` is the whole repository. See learning_scope_matches.';
+COMMENT ON COLUMN learnings.branch IS
+  'NULL is the default branch. A name is a learning about a change not yet merged there; promotion after the merge updates it to NULL in place.';
 COMMENT ON COLUMN learnings.description IS
   'A short summary that search returns in place of the Markdown.';
 COMMENT ON COLUMN learnings.updated_at IS

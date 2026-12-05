@@ -124,7 +124,7 @@ jobs:
           id="$(printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
             --data '{"repository":"ci/smoke","paths":["/src/"],"title":"Packed artifact smoke","description":"A learning the packed artifact saves.","markdown":"Saved by CI.","source":{"harness":"ci","model":"none","sessionId":"smoke"}}' \
             http://127.0.0.1:8799/v1/learnings | jq -er '.learning.id')"
-          printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- "http://127.0.0.1:8799/v1/learnings/$id" | jq -e '.title == "Packed artifact smoke"'
+          printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- "http://127.0.0.1:8799/v1/learnings/$id" | jq -e '.title == "Packed artifact smoke" and .branch == null'
           printf '%s\n' "$auth" | curl --fail-with-body --silent --header @- --header 'Content-Type: application/json' \
             --data '{"repository":"ci/smoke","paths":["/src/a.ts"]}' \
             http://127.0.0.1:8799/v1/search | jq -e --arg id "$id" '[.results[].id] == [$id]'

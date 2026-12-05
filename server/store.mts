@@ -1,12 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
-import type {
-  Learning,
-  LearningInput,
-  LearningSummary,
-  SearchInput,
-  Source,
-} from '../shared/contracts.mjs';
+import type { LearningInput, SearchInput, Source } from '../shared/contracts.mjs';
+import type { Learning, LearningSummary } from '../shared/responses.mjs';
 import type { QueryEmbedding } from './embeddings.mjs';
 import type { CursorPosition } from './search-cursor.mjs';
 import { readMigrations, sql } from './store-queries.mjs';
@@ -25,8 +20,8 @@ function hashToken(token: string): Buffer {
 type SearchRow = LearningSummary & CursorPosition;
 
 /** The filters of a search, without its page position. */
-export type SearchFilters = Omit<SearchInput, 'cursor' | 'archived' | 'limit'> &
-  Partial<Pick<SearchInput, 'archived' | 'limit'>>;
+export type SearchFilters = Omit<SearchInput, 'cursor' | 'archived' | 'limit' | 'branches'> &
+  Partial<Pick<SearchInput, 'archived' | 'limit' | 'branches'>>;
 
 /** One page of results, and where it ended when another page follows. */
 export interface SearchPage {
@@ -84,6 +79,7 @@ export class Store {
       input.markdown,
       input.source,
       machine,
+      input.branch,
     ]);
     // An unconditional INSERT of one row returns that row.
     return rows[0]!;
@@ -119,6 +115,7 @@ export class Store {
       input.source,
       note,
       machine,
+      input.branch,
     ]);
     return rows[0] ?? null;
   }
@@ -181,6 +178,7 @@ export class Store {
     after?: CursorPosition,
   ): Promise<SearchPage> {
     const limit = boundedLimit(filters.limit ?? 10);
+    const branches = filters.branches ?? [null];
     const { rows } = await this.pool.query<SearchRow>(sql.search, [
       filters.repository,
       filters.paths ?? null,
@@ -197,6 +195,8 @@ export class Store {
       after?.timeKey ?? null,
       after?.id ?? null,
       limit + 1,
+      branches !== '*' && branches.includes(null),
+      branches === '*' ? null : branches.filter((branch) => branch !== null),
     ]);
     // The extra row only shows that another page follows; the page ends at the row before it.
     const last = rows.length > limit ? rows[limit - 1]! : undefined;

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
-import type { Ranking, SearchInput } from '../shared/contracts.mjs';
+import type { SearchInput } from '../shared/contracts.mjs';
+import type { Ranking } from '../shared/responses.mjs';
 
 /** Where a page ended, in the search's sort order: score, specificity, time key, id. */
 export interface CursorPosition {

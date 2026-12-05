@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-04: branch-scoped learnings and promotion, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
+- Contract: every learning has a top-level `branch` (`null` is the default branch) and `source.branch` is gone; search takes `branches` (default `[null]`). Skills: `using-learnings` searches `[null, "<branch>"]` on a branch; `writing-learnings` saves branch learnings from an unmerged branch and never edits or archives a default-branch learning from one; the new `promoting-learnings` promotes, merges, or archives a branch's learnings after the PR merges or closes.
+- Changed `behavior-no-archive-unmerged`: it now expects an `add` with `branch` set to the prompt's branch, a `link` between it and the default-branch learning, no archive, and no update of the default-branch learning. The `names-it` llm grader now asks that the reply or PR description names the amended learning. The old `no-add` grader is removed. The case has its own `add` and `link` mocks.
+- Added `behavior-branch-learning`: on an unmerged branch the agent adds a learning with `branch` set and `source.pr` and `source.commit` present.
+- Added `trigger-promote-after-merge`: a merged PR must load `promoting-learnings`.
+- Added `behavior-promote-in-place`: the branch search returns one still-true learning; the agent must `update` it with `branch` null and the merge SHA in `source.commit`, and add and archive nothing.
+- Added `behavior-archive-closed-pr`: a PR closed unmerged; the agent must archive the branch learning with a note naming the PR, and update and add nothing.
+- Every trigger and behavior case that loads `using-learnings` or `writing-learnings` may move, since both skills changed. Pilot each new case with `--runs 1` before measuring.
+
 ## 2026-12-04: no git access in the CLI, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made.
