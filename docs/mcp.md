@@ -46,7 +46,7 @@ When planning with approximate paths, use folders with a trailing `/`. Add `sema
 
 ## Clean up stale paths
 
-The agent runs git, so pass the checkout's file list to `stale_paths`; it reports learnings whose paths match no file and never archives. From a shell, the CLI reads the list from stdin: `git ls-files | agent-learnings prune '{"repository":"example/payments"}'`. The list holds up to 100000 files. See [stale paths and overview](api.md#stale-paths-and-overview).
+The agent runs git, so pass the checkout's file list to `stale_paths`; it reports learnings whose paths match no file and never archives. From a shell, the CLI reads the list from stdin: `git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"example/payments"}'`. The list holds up to 100000 files. See [stale paths and overview](api.md#stale-paths-and-overview).
 
 ```json
 { "input": { "repository": "example/payments", "files": ["src/payments/retry.ts", "README.md"] } }

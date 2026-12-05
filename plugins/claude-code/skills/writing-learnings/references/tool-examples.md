@@ -58,7 +58,7 @@ If the other record covers a separate cause, such as a timeout setting that inte
 `prune` reads the checkout's file list from stdin and reports; it never archives. The MCP tool `stale_paths` takes the same list in the input.
 
 ```sh
-git ls-files | agent-learnings prune '{"repository":"example/payments"}'
+git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"example/payments"}'
 ```
 
 ```json

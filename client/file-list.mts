@@ -5,7 +5,7 @@ export type FileListInput = AsyncIterable<string | Uint8Array> & { isTTY?: boole
 export async function readFileList(stdin: FileListInput): Promise<string[]> {
   if (stdin.isTTY)
     throw new Error(
-      `prune reads the file list from stdin, one path per line; pipe it in: git ls-files | agent-learnings prune '{"repository":"owner/name"}'`,
+      `prune reads the file list from stdin, one path per line; pipe it in: git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"owner/name"}'`,
     );
   const decoder = new TextDecoder();
   let text = '';

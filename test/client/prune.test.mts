@@ -39,20 +39,20 @@ describe('prune', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     const terminal = Object.assign(Readable.from([]), { isTTY: true });
-    await expect(runCli(prune, env, terminal)).rejects.toThrow('git ls-files');
+    await expect(runCli(prune, env, terminal)).rejects.toThrow('ls-files');
     await expect(runCli(prune, env, Readable.from(['\n']))).rejects.toThrow('no file paths');
     await expect(runCli(['prune'], env, Readable.from(['a']))).rejects.toThrow('Invalid arguments');
     await expect(runCli([...prune, 'extra'], env, Readable.from(['a']))).rejects.toThrow(
       'Invalid arguments',
     );
-    // A glob is not a file.
-    await expect(runCli(prune, env, Readable.from(['src/*.ts\n']))).rejects.toThrow();
+    // A folder is not a file.
+    await expect(runCli(prune, env, Readable.from(['src/\n']))).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('shows the prune example in help', async () => {
     expect(await runCli(['--help'])).toContain(
-      `git ls-files | agent-learnings prune '{"repository":"owner/name"}'`,
+      `git -c core.quotePath=false ls-files | agent-learnings prune '{"repository":"owner/name"}'`,
     );
   });
 });

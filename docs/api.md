@@ -64,7 +64,7 @@ printf 'Authorization: Bearer %s\n' "$AGENT_LEARNINGS_TOKEN" |
 
 ## Stale paths and overview
 
-`POST /v1/stale-paths` reports active learnings with a saved scope that matches none of the files you list. It only reports; update or archive what it returns with the normal operations. The service reads no git state, so the agent sends the file list of one checkout, such as the lines of `git ls-files`.
+`POST /v1/stale-paths` reports active learnings with a saved scope that matches none of the files you list. It only reports; update or archive what it returns with the normal operations. The service reads no git state, so the agent sends the file list of one checkout, such as the lines of `git -c core.quotePath=false ls-files` (by default git quotes non-ASCII names, which then match nothing). A `*` or `?` in a listed file is part of its name, never a glob.
 
 ```json
 {

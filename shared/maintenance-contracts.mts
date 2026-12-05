@@ -1,8 +1,11 @@
 import { z } from 'zod';
-import { branches, repo, requestedPath } from './contracts.mjs';
+import { branches, repo, rootPath } from './contracts.mjs';
 
-/** Files are named, never matched: a glob character is a mistake, and a folder is not a file. */
-const listedFile = requestedPath.refine(
+/**
+ * Files are named, never matched: a `*` or `?` in a listed file is part of its name and compared
+ * literally, so one such file cannot reject the whole list. A folder is not a file.
+ */
+const listedFile = rootPath.refine(
   (value) => !value.endsWith('/'),
   'List files, not folders; a folder path ends in /',
 );
@@ -15,7 +18,7 @@ export const stalePathsSchema = z.strictObject({
     .min(1)
     .max(maxListedFiles)
     .describe(
-      'Every file of one checkout of the repository, such as the lines of `git ls-files`. A scope that matches none of them is stale.',
+      'Every file of one checkout of the repository, such as the lines of `git -c core.quotePath=false ls-files` (git quotes non-ASCII names otherwise). A scope that matches none of them is stale.',
     ),
   branches,
 });

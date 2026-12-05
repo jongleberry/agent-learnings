@@ -16,7 +16,7 @@ const globCharacters = /[*?]/;
  * A root-anchored repository path: `/` is the whole repository, a path ending in `/` is a folder,
  * and any other path is a file. A path without the leading `/` is read from the root.
  */
-const rootPath = z
+export const rootPath = z
   .string()
   .min(1)
   .max(1024)
@@ -34,7 +34,7 @@ const rootPath = z
 /** A saved scope may be a glob such as `/server/sql/*.sql` or `/**\/*.test.ts`. */
 const scope = rootPath;
 /** A path to search for names a file or folder; only saved scopes are globs. */
-export const requestedPath = rootPath.refine(
+const requestedPath = rootPath.refine(
   (value) => !globCharacters.test(value),
   'Search paths name files or folders; use exactPaths to find a glob scope',
 );

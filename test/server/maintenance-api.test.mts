@@ -27,11 +27,17 @@ describe('POST /v1/stale-paths', () => {
     expect(store.stalePaths).toHaveBeenCalledWith(expect.objectContaining({ branches: '*' }));
   });
 
+  it('accepts * and ? in a file name as literal characters', async () => {
+    const { request, store } = fixture();
+    await request('POST', '/v1/stale-paths', { repository, files: ['src/*.ts', 'a/b?.ts'] });
+    expect(store.stalePaths).toHaveBeenCalledWith(
+      expect.objectContaining({ files: ['/src/*.ts', '/a/b?.ts'] }),
+    );
+  });
+
   it.each([
     ['an empty list', { files: [] }],
     ['a missing list', {}],
-    ['a glob', { files: ['src/*.ts'] }],
-    ['a glob character in the middle', { files: ['a/b?.ts'] }],
     ['a folder', { files: ['src/'] }],
     ['a parent segment', { files: ['../a.ts'] }],
     ['too many files', { files: Array.from({ length: 100_001 }, () => 'a') }],
