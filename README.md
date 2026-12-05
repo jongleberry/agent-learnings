@@ -51,7 +51,7 @@ Upgrading from a version before the embedding queue: stop the old server (and an
 
 ## Use the CLI and MCP
 
-Install the CLI with `npm install --global agent-learnings` when available on npm. From a source checkout, use `node dist/client/cli.mjs` or install the package locally with `npm install --global .` after building. Rerun `npm install --global .` after each rebuild that moves an entry point, so npm refreshes the `agent-learnings` link.
+Install the CLI with `npm install --global agent-learnings`. From a source checkout, run `dist/client/cli.mjs` after building (the build marks it executable, so a link to it works too) or install the package locally with `npm install --global .`. Rerun `npm install --global .` after each rebuild that moves an entry point, so npm refreshes the `agent-learnings` link.
 
 ```sh
 agent-learnings search '{"repository":"Vouchington/Vouchington","paths":["/src/payments/charge.ts"]}'
