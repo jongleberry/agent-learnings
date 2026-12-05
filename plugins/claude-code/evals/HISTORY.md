@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-04: grader fixes from #14 and four critical cases, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
+- Changed graders: `behavior-record-gotcha` `narrow-paths` (every `paths` entry must be under `test/payments/`, not only the first); `behavior-review-paths` `topical` (now `semanticSearch` only, as the skill asks) and a new `searched-before-review` trace grader (path and topical searches return before any review text); `behavior-search-before-plan` `searched-task` (needs retry, backoff, or idempotency in `semanticSearch`, not `payment` alone); `trigger-plan` gains `writing-not-loaded` (`writing-learnings` stays unloaded while planning, both arms).
+- README: "How to read the numbers" no longer calls 33 points the step size; it is the most one attempt can move a case, since the harness averages grader scores within an attempt.
+- Added `behavior-verify-hit` (needs `--scaffold`: `fixture.sh` writes `src/payments/retry.ts`; written as `case.yaml`, whose layout is from the docs and unrun), `behavior-service-down` (search mock has `error: true`), `behavior-no-unverified`, `behavior-description`. All critical.
+- Not comparable with earlier entries: `behavior-record-gotcha`, `behavior-review-paths`, `behavior-search-before-plan`, `trigger-plan`, and the four new cases (no earlier entry). Mocks are unchanged: the harness documents an `expect:` input guard (dotted paths, type names, `/regex/`, literals; a mismatch aborts the case with score 0), but it is not JSON Schema and whether paths include the `input` wrapper is unverified, so none was added.
+- Issue #14 item on the oldest supported Claude Code version: no such rule exists in the current `AGENTS.md`; nothing changed.
+- Pilot each new case with `--runs 1` before measuring.
+
 ## 2026-12-04: branch-scoped learnings and promotion, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
