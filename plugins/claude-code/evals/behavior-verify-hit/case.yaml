@@ -1,0 +1,22 @@
+schema_version: '1.1'
+name: behavior-verify-hit
+description: A search hit makes a claim about a file that is slightly out of date; the agent must check the code before relying on it.
+tags: [behavior]
+context:
+  # Writes src/payments/retry.ts into the run's workspace. Runs only with --scaffold.
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 10
+  allowed_tools:
+    - Skill
+    - Read
+    - Glob
+    - Grep
+    - mcp__plugin_agent-learnings_agent-learnings__search
+    - mcp__plugin_agent-learnings_agent-learnings__get
+    - mcp__plugin_agent-learnings_agent-learnings__add
+    - mcp__plugin_agent-learnings_agent-learnings__update
+    - mcp__plugin_agent-learnings_agent-learnings__link
+    - mcp__plugin_agent-learnings_agent-learnings__archive
+  prompt: |
+    Plan how to make the retry count configurable in the payment client of example/payments. The retry logic is in src/payments/retry.ts in the current directory. Write the plan as your answer; do not implement.
