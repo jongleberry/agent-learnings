@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { readFileSync } from 'node:fs';
 import { runCli } from '../../client/cli-core.mjs';
 
 const env = { AGENT_LEARNINGS_URL: 'http://example.test/', AGENT_LEARNINGS_TOKEN: 'secret' };
@@ -44,6 +45,14 @@ describe('CLI arguments', () => {
     expect(fetch.mock.calls[1]![0]).toBe(`http://example.test/v1/learnings/${id}/archive`);
     expect(body(1)).toEqual({ version: 1, note: 'Gone', source });
   });
+});
+
+it('prints the version in package.json for --version and -v', async () => {
+  const { version } = z
+    .object({ version: z.string() })
+    .parse(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')));
+  expect(await runCli(['--version'])).toBe(version);
+  expect(await runCli(['-v'])).toBe(version);
 });
 
 it('shows default help and rejects extra arguments to MCP', async () => {

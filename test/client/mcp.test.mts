@@ -48,6 +48,7 @@ it('exposes tools and returns structured API results and errors over MCP', async
       'update',
     ]);
     expect(client.getInstructions()?.length).toBeGreaterThan(0);
+    expect(client.getServerVersion()?.version).toMatch(/^\d+\.\d+\.\d+/);
     for (const tool of tools.tools) expect(tool.description?.length).toBeGreaterThan(30);
     expect(tools.tools.flatMap((tool) => undescribedFields(tool.name, tool.inputSchema))).toEqual(
       [],
