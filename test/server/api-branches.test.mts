@@ -6,7 +6,23 @@ afterEach(() => vi.restoreAllMocks());
 describe('branch scope', () => {
   it('validates branch names and the branches filter', async () => {
     const { request, store } = fixture();
-    const names = ['', ' ', 'a b', 'a\tb', 'a\nb', 'a\u007fb', 'a'.repeat(256)];
+    const names = [
+      '',
+      ' ',
+      'a b',
+      'a\tb',
+      'a\nb',
+      'a\u007fb',
+      'a'.repeat(256),
+      '*',
+      'feat/*',
+      'a~1',
+      'a^',
+      'a:b',
+      'a?',
+      'a[b',
+      'a\\b',
+    ];
     const bad = await Promise.all(
       names.map(
         async (branch) => (await request('POST', '/v1/learnings', { ...input, branch })).status,
@@ -19,7 +35,7 @@ describe('branch scope', () => {
       { ...input, branch: 'Feat/Mixed-Case' },
       'laptop',
     );
-    const searches = [[], ['a b'], [''], Array.from({ length: 21 }, () => 'x'), 'all', [1]];
+    const searches = [[], ['a b'], [''], Array.from({ length: 21 }, () => 'x'), 'all', [1], ['*']];
     const statuses = await Promise.all(
       searches.map(
         async (branches) =>
@@ -27,6 +43,18 @@ describe('branch scope', () => {
       ),
     );
     expect(statuses).toEqual(searches.map(() => 400));
+    const wildcard = await request('POST', '/v1/search', {
+      repository: input.repository,
+      branches: ['*'],
+    });
+    expect(await wildcard.json()).toMatchObject({
+      issues: [
+        {
+          path: ['branches', 0],
+          message: expect.stringContaining('pass branches: "*", not ["*"]'),
+        },
+      ],
+    });
     const valid = await Promise.all(
       ['*', [null, 'feat/x'], ['feat/x']].map(
         async (branches) =>

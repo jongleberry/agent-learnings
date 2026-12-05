@@ -39,7 +39,11 @@ export const requestedPath = rootPath.refine(
   'Search paths name files or folders; use exactPaths to find a glob scope',
 );
 
-/** A Git branch name as an agent passes it: case is kept, and no whitespace or control characters. */
+/**
+ * A Git branch name as an agent passes it: case is kept, with no whitespace, control characters,
+ * or the characters git forbids in a ref (`~ ^ : ? * [ \`). Rejecting `*` keeps `["*"]` from
+ * reading as a branch named `*` when the caller meant every branch.
+ */
 const branchName = z
   .string()
   .min(1)
@@ -51,6 +55,10 @@ const branchName = z
         return code > 32 && code !== 127 && !/\s/u.test(character);
       }),
     'A branch name has no whitespace or control characters',
+  )
+  .refine(
+    (value) => !/[~^:?*[\\]/u.test(value),
+    'A branch name has none of ~ ^ : ? * [ or a backslash. To cover every branch pass branches: "*", not ["*"]',
   );
 
 export const idSchema = z.uuid();
