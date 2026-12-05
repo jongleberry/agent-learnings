@@ -30,7 +30,7 @@ export const stalePathsSchema = z.strictObject({
     .min(1)
     .max(maxListedFiles)
     .describe(
-      'Every file of one checkout of the repository, such as the committed tree from `git -c core.quotePath=false ls-tree -r --name-only --full-tree HEAD` (root-relative from any folder; without quotePath=false git quotes non-ASCII names). A scope that matches none of them is stale.',
+      'Every file of one checkout of the repository, such as the committed tree from `git ls-tree -r -z --name-only --full-tree HEAD` split on NUL (root-relative from any folder; without -z git quotes names with a tab, quote, backslash, or non-ASCII character). A scope that matches none of them is stale.',
     ),
   branches,
 });

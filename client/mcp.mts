@@ -79,7 +79,7 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'stale_paths',
     {
       description:
-        "Report active learnings whose saved paths match none of the given files (a checkout's file list, such as `git -c core.quotePath=false ls-tree -r --name-only --full-tree HEAD`). Reports only; update or archive what it returns.",
+        "Report active learnings whose saved paths match none of the given files (a checkout's file list, such as `git ls-tree -r -z --name-only --full-tree HEAD` split on NUL). Reports only; update or archive what it returns.",
       inputSchema: { input: stalePathsSchema },
     },
     ({ input }) => result('stale-paths', undefined, input),
