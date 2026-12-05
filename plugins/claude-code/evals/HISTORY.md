@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-05: mocks and branch graders match the merged contract, not run
+
+- Agent model, judge model, attempts, cost: none, no run was made.
+- Mocks: 14 learnings in 13 mock files gain `"branch": null`, which #26 added to every learning and search result. The shared `add` mock returned `"similarity": "available"`, a value the API never sends; it now returns `"keyword-only"` and `"indexing": "pending"`, as `POST /v1/learnings` does.
+- Graders: the mocks accept any arguments, so a `branch` inside `source` (removed in #26) passed. `behavior-branch-learning/added-on-branch`, `behavior-no-archive-unmerged/branch-learning`, and `behavior-promote-in-place/promoted` now fail it. `behavior-branch-learning/source-pr-commit` requires `pr` and `commit` inside the same `source` object. The matchers skip whole JSON strings, so a `{`, `}` or quote inside a value such as `evidence` cannot end the `source` object early.
+- Still deferred: `expect:` input guards on the mocks (#14), until a pilot trace confirms their path syntax.
+- No case has a measured result yet, so nothing becomes incomparable.
+
 ## 2026-12-04: grader fixes from #14 and four critical cases, not run
 
 - Agent model, judge model, attempts, cost: none, no run was made. Every result column stays blank.
