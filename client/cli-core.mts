@@ -8,7 +8,7 @@ const help = `Usage: agent-learnings <command> [id] [JSON]
 
 Commands:
   add JSON              Create a learning
-  get ID                Get a learning
+  get ID [JSON]         Get a learning
   search JSON           Search learnings
   prune JSON            Report learnings whose paths match none of the files listed on stdin
   overview JSON         Count learnings: active, archived, per branch, per folder
@@ -33,8 +33,9 @@ narrow; semanticSearch only ranks (check the returned ranking). A search covers 
 branch unless it passes branches: [null, "<branch>"] adds a branch, "*" covers all, and each
 result's branch says where it applies. Results carry a description, not the Markdown: get the
 ones that apply. Pass nextCursor as cursor, with the same filters, for the next page; since
-returns oldest first. A search with unusedSince, maxSearchHits, maxReads, or order "leastUsed"
-reviews usage and counts no search hits; get counts a read.
+returns oldest first. A search with countUsage false, unusedSince, maxSearchHits, maxReads, or
+order "leastUsed" counts no search hits. get counts a read unless it passes {"countUsage":false}.
+A sweep, promotion, or cleanup passes countUsage false to both, so it marks nothing used.
 add returns {learning, similar, similarity}. update takes the complete learning plus the
 version you read and a note; on a version conflict get it again. archive takes {version, note,
 relatedId?, source}; link takes {targetId, reason, source}. source holds harness, model,
@@ -80,7 +81,8 @@ export async function runCli(
   )
     throw new Error(`Unknown command: ${command}`);
   const hasId = !['add', 'search', 'overview'].includes(command);
-  const hasBody = !['get', 'history'].includes(command);
+  // get takes an optional JSON object of read options.
+  const hasBody = command === 'get' ? rest.length === 2 : command !== 'history';
   if (rest.length !== Number(hasId) + Number(hasBody))
     throw new Error(`Invalid arguments for ${command}; see --help`);
   const id = hasId ? rest[0] : undefined;

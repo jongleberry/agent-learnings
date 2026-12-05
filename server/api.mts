@@ -7,6 +7,7 @@ import {
   idSchema,
   learningInputSchema,
   linkSchema,
+  readQuerySchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
@@ -142,8 +143,9 @@ export function createApi(
     }
   });
   app.get('/v1/learnings/:id', async (context) => {
+    const { countUsage } = readQuerySchema.parse(context.req.query());
     const learning = requireLearning(await store.get(idSchema.parse(context.req.param('id'))));
-    await recordUsage('read', [learning]);
+    if (countUsage === 'true') await recordUsage('read', [learning]);
     return context.json(learning);
   });
   app.get('/v1/learnings/:id/history', async (context) => {

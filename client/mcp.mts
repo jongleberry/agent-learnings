@@ -6,6 +6,7 @@ import {
   archiveSchema,
   learningInputSchema,
   linkSchema,
+  readSchema,
   updateSchema,
 } from '../shared/contracts.mjs';
 import { overviewSchema, stalePathsSchema } from '../shared/maintenance-contracts.mjs';
@@ -60,16 +61,19 @@ function createMcpServer(env: NodeJS.ProcessEnv): McpServer {
     'get',
     {
       description:
-        'Get one learning in full, with its Markdown, by id. A get counts as a read in its usage.',
-      inputSchema: { id: learningId },
+        'Get one learning in full, with its Markdown, by id. A get counts as a read in its usage unless `input.countUsage` is false, as a sweep, promotion, or cleanup passes.',
+      inputSchema: {
+        id: learningId,
+        input: readSchema.optional().describe('Optional read options.'),
+      },
     },
-    ({ id }) => result('get', id),
+    ({ id, input }) => result('get', id, input),
   );
   server.registerTool(
     'search',
     {
       description:
-        'Search learnings. Every filter narrows the result (`paths`, `contains` verbatim text of 3 or more characters, `textSearch` stemmed words); `semanticSearch` only ranks, so check `ranking`: without `semantic` the order does not reflect meaning. `paths` matches learnings scoped to those files or folders, to anything under a requested folder, to their parent folders, to a glob that matches them, and to `/`. `branches` defaults to the default branch only (`null` is the default branch; `[null, "<branch>"]` adds one; `"*"` covers all); each result carries its `branch`. Results carry a `description`, not the Markdown: `get` the ones that apply. A non-null `nextCursor` means more match: pass it as `cursor` with the same filters. `since` returns oldest first. To review usage, `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` count no search hits.',
+        'Search learnings. Every filter narrows the result (`paths`, `contains` verbatim text of 3 or more characters, `textSearch` stemmed words); `semanticSearch` only ranks, so check `ranking`: without `semantic` the order does not reflect meaning. `paths` matches learnings scoped to those files or folders, to anything under a requested folder, to their parent folders, to a glob that matches them, and to `/`. `branches` defaults to the default branch only (`null` is the default branch; `[null, "<branch>"]` adds one; `"*"` covers all); each result carries its `branch`. Results carry a `description`, not the Markdown: `get` the ones that apply. A non-null `nextCursor` means more match: pass it as `cursor` with the same filters. `since` returns oldest first. `countUsage: false`, `unusedSince`, `maxSearchHits`, `maxReads`, or `order: "leastUsed"` count no search hits; a sweep, promotion, or cleanup passes `countUsage: false`.',
       inputSchema: { input: searchSchema.describe('The search: a repository and filters.') },
     },
     ({ input }) => result('search', undefined, input),

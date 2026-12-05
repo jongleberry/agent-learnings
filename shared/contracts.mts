@@ -142,6 +142,21 @@ const revisionVersion = z.int().positive().max(2_147_483_647);
 
 const version = revisionVersion.describe('The version you read; a stale one is a conflict.');
 export const updateSchema = learningInputSchema.extend({ version, note });
+/** Options for reading one learning by id. */
+export const readSchema = z.strictObject({
+  countUsage: z
+    .boolean()
+    .default(true)
+    .describe(
+      "true (default) counts this read in the learning's usage. false counts nothing: pass it in a sweep, promotion, or cleanup, so the work does not mark the learning used.",
+    ),
+});
+
+/** The query string of GET /v1/learnings/:id. */
+export const readQuerySchema = z.strictObject({
+  countUsage: z.enum(['true', 'false']).default('true'),
+});
+
 export const archiveSchema = z.strictObject({
   version,
   note,

@@ -24,7 +24,7 @@ type SearchRow = LearningSummary & CursorPosition;
 /** The filters of a search, without its page position. */
 export type SearchFilters = Omit<
   SearchInput,
-  'cursor' | 'archived' | 'limit' | 'branches' | 'order'
+  'cursor' | 'countUsage' | 'archived' | 'limit' | 'branches' | 'order'
 > &
   Partial<Pick<SearchInput, 'archived' | 'limit' | 'branches' | 'order'>>;
 

@@ -21,8 +21,13 @@ const payloadSchema = z.strictObject({
   i: z.uuid(),
 });
 
-/** Identifies a search's filters, so a cursor cannot continue a different search. */
-function fingerprint({ cursor: _cursor, limit: _limit, ...filters }: SearchInput): string {
+/** Identifies a search's filters, so a cursor cannot continue a different search. Counting is not a filter. */
+function fingerprint({
+  cursor: _cursor,
+  limit: _limit,
+  countUsage: _countUsage,
+  ...filters
+}: SearchInput): string {
   return createHash('sha256').update(JSON.stringify(filters)).digest('base64url').slice(0, 22);
 }
 

@@ -45,6 +45,22 @@ describe('CLI arguments', () => {
     expect(fetch.mock.calls[1]![0]).toBe(`http://example.test/v1/learnings/${id}/archive`);
     expect(body(1)).toEqual({ version: 1, note: 'Gone', source });
   });
+
+  it('gets without counting a read only when asked', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    await runCli(['get', 'a'], env);
+    await runCli(['get', 'a', '{"countUsage":false}'], env);
+    await runCli(['get', 'a', '{"countUsage":true}'], env);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'http://example.test/v1/learnings/a',
+      'http://example.test/v1/learnings/a?countUsage=false',
+      'http://example.test/v1/learnings/a',
+    ]);
+    await expect(runCli(['get', 'a', '{"count":false}'], env)).rejects.toThrow();
+    await expect(runCli(['get', 'a', '{}', 'extra'], env)).rejects.toThrow();
+    await expect(runCli(['history', 'a', '{}'], env)).rejects.toThrow();
+  });
 });
 
 it('prints the version in package.json for --version and -v', async () => {
