@@ -27,11 +27,12 @@ describe('POST /v1/stale-paths', () => {
     expect(store.stalePaths).toHaveBeenCalledWith(expect.objectContaining({ branches: '*' }));
   });
 
-  it('accepts * and ? in a file name as literal characters', async () => {
+  it('keeps any character git allows in a file name, such as *, ?, a backslash or a tab', async () => {
     const { request, store } = fixture();
-    await request('POST', '/v1/stale-paths', { repository, files: ['src/*.ts', 'a/b?.ts'] });
+    const files = ['src/*.ts', 'a/b?.ts', 'fixtures/a\\b.txt', 'fixtures/tab\there.txt'];
+    expect((await request('POST', '/v1/stale-paths', { repository, files })).status).toBe(200);
     expect(store.stalePaths).toHaveBeenCalledWith(
-      expect.objectContaining({ files: ['/src/*.ts', '/a/b?.ts'] }),
+      expect.objectContaining({ files: files.map((file) => `/${file}`) }),
     );
   });
 
@@ -40,6 +41,8 @@ describe('POST /v1/stale-paths', () => {
     ['a missing list', {}],
     ['a folder', { files: ['src/'] }],
     ['a parent segment', { files: ['../a.ts'] }],
+    ['an empty segment', { files: ['src//a.ts'] }],
+    ['a NUL', { files: ['a\u0000b'] }],
     ['too many files', { files: Array.from({ length: 100_001 }, () => 'a') }],
     ['an unknown field', { files: ['a'], limit: 1 }],
     ['bad branches', { files: ['a'], branches: [] }],

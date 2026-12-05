@@ -1,14 +1,26 @@
 import { z } from 'zod';
-import { branches, repo, rootPath } from './contracts.mjs';
+import { branches, repo } from './contracts.mjs';
 
 /**
- * Files are named, never matched: a `*` or `?` in a listed file is part of its name and compared
- * literally, so one such file cannot reject the whole list. A folder is not a file.
+ * A file of the checkout, root-anchored like a scope (the leading `/` is optional). Files are named,
+ * never matched, and are not saved scopes: any character git allows in a name, such as `*`, `?`, a
+ * backslash or a tab, is kept literally, so one unusual name cannot reject the whole list. A folder
+ * (a trailing `/`), an empty, `.` or `..` segment, and a NUL are rejected.
  */
-const listedFile = rootPath.refine(
-  (value) => !value.endsWith('/'),
-  'List files, not folders; a folder path ends in /',
-);
+const listedFile = z
+  .string()
+  .min(1)
+  .max(4096)
+  .transform((value) => (value.startsWith('/') ? value : `/${value}`))
+  .refine(
+    (value) =>
+      !value.includes('\0') &&
+      value
+        .slice(1)
+        .split('/')
+        .every((part) => part !== '' && part !== '.' && part !== '..'),
+    'List the files of one checkout, such as src/index.ts; a folder path ends in /',
+  );
 /** The most files one stale-path report accepts. */
 const maxListedFiles = 100_000;
 export const stalePathsSchema = z.strictObject({
