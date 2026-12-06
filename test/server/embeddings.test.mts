@@ -45,6 +45,22 @@ describe('embed', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('cancels the request when the caller aborts,', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true });
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const provider = openAIEmbeddings('fixture-key', model);
+    const controller = new AbortController();
+    const pending = provider.embed(['a'], 60_000, controller.signal);
+    const rejection = expect(pending).rejects.toThrow('closing');
+    controller.abort(new Error('closing'));
+    await rejection;
+    expect(fetch.mock.calls[0]![1]!.signal).not.toBe(controller.signal);
+  });
+
   it('rejects provider errors, wrong vector counts, and invalid vectors', async () => {
     stubFetch(
       new Response('unavailable', { status: 503, headers: { 'x-request-id': 'req_1' } }),

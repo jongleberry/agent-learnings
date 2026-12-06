@@ -268,3 +268,26 @@ it('closes the consumers and queues when a schedule cannot be written at startup
   // The worker's own queue clients; the producer opened by start() is closed by afterEach.
   expect(closeQueue).toHaveBeenCalledTimes(2);
 });
+
+it('force-closing returns promptly while a job waits on the provider, aborting its signal', async () => {
+  let signal: AbortSignal | undefined;
+  provider.embed.mockImplementation(
+    (_inputs, _timeout, abort) =>
+      new Promise((_resolve, reject) => {
+        signal = abort;
+        abort?.addEventListener('abort', () => reject(abort.reason), { once: true });
+      }),
+  );
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const queues = await start();
+  const learning = await create('Waiting');
+  await queues.enqueueEmbeds([{ id: learning.id, version: 1 }]);
+  await vi.waitFor(() => expect(signal).toBeDefined(), { timeout: 10_000 });
+
+  const started = Date.now();
+  await worker!.close();
+  worker = undefined;
+
+  expect(signal!.aborted).toBe(true);
+  expect(Date.now() - started).toBeLessThan(5000);
+});

@@ -33,18 +33,20 @@ const versionKey = (learning: LearningVersion) => `${learning.id}:${learning.ver
  * job failed) does nothing. Each request's vectors are saved before the next request is sent, so
  * a later failure never discards paid work. When the provider rejects a request as invalid, its
  * inputs are retried one at a time so a single unembeddable learning is recorded as rejected and
- * does not keep its siblings out of the index.
+ * does not keep its siblings out of the index. Aborting `signal` stops the run before its next
+ * provider request.
  */
 export async function embedVersions(
   context: JobContext,
   versions: LearningVersion[],
+  signal?: AbortSignal,
 ): Promise<number> {
   const { store, provider, config } = context;
   const wanted = new Set(versions.map(versionKey));
   const rows = await store.inputs([...new Set(versions.map(({ id }) => id))], provider.model);
   const current = rows.filter((row) => wanted.has(versionKey(row)));
   const write = async (inputs: EmbeddingInput[]) => {
-    const vectors = await provider.embed(inputs.map(embeddedText), 30_000);
+    const vectors = await provider.embed(inputs.map(embeddedText), 30_000, signal);
     return store.putEmbeddings(
       provider.model,
       inputs.map(({ id, version }, index) => ({ id, version, embedding: vectors[index]! })),
