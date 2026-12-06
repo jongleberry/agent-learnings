@@ -1,3 +1,4 @@
+import { Pool } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError, describeError, queryEmbedder, tryEmbed } from '../../server/embeddings.mjs';
 import { openAIEmbeddings } from '../../server/openai.mjs';
@@ -88,7 +89,9 @@ describe('query embedding', () => {
       Response.json({ data: [{ index: 0, embedding: vector(3) }] }),
       new Response(null, { status: 429 }),
     );
-    const embed = queryEmbedder(openAIEmbeddings('fixture-key', model));
+    const uncachedPool = new Pool();
+    vi.spyOn(uncachedPool, 'query').mockRejectedValue(new Error('cache offline'));
+    const embed = queryEmbedder(openAIEmbeddings('fixture-key', model), uncachedPool);
     await expect(tryEmbed(embed, 'query')).resolves.toEqual({ embedding: vector(3), model });
     await expect(tryEmbed(embed, 'query')).resolves.toBeUndefined();
     await expect(tryEmbed(undefined, 'query')).resolves.toBeUndefined();
