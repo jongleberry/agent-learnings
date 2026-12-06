@@ -39,7 +39,7 @@ The API caps a learning's title at `LEARNING_TITLE_MAX_CHARACTERS` (default 100,
 
 ### Semantic search and the embedding worker
 
-Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a search with `semanticSearch`, which embeds its query.
+Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on OpenAI. The only synchronous embedding call is a search with `semanticSearch`, which embeds its query. The API caches each query vector by model and the SHA-256 of the query text (never the text itself) in `query_embeddings`, kept forever, so a repeated query makes no OpenAI call.
 
 - Set `VALKEY_URL` on the API and the worker; it must use database 0, since the queues are separated by key prefix. With Compose, both services already point at its `valkey` service. Outside Compose, start a Valkey that the host can reach, for example `docker run -d --name agent-learnings-valkey -p 127.0.0.1:6379:6379 valkey/valkey:8`, and use `redis://127.0.0.1:6379`. Without it the API still serves every search filter, but queues nothing and logs that indexing is off.
 - Set `OPENAI_API_KEY` on the worker to embed learnings, and on the API to embed search queries. The server sends the learning title, description, and Markdown, and the query text, to OpenAI.

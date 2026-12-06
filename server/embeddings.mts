@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import { embeddingSql } from './store-queries.mjs';
+
 /** A failed provider request. `status` is absent for a request that never got a response. */
 export class ProviderError extends Error {
   readonly status: number | undefined;
@@ -60,9 +65,31 @@ export async function tryEmbed(
   }
 }
 
-export function queryEmbedder(provider: EmbeddingProvider): Embed {
-  return async (text) => ({
-    embedding: (await provider.embed([text], 5000))[0]!,
-    model: provider.model,
-  });
+/**
+ * Embeds queries through the provider, caching each vector by model and the hash of the query text
+ * so a repeated query makes no provider call. The text is never stored. A cache failure is logged
+ * and the provider answers instead.
+ */
+export function queryEmbedder(provider: EmbeddingProvider, pool: Pool): Embed {
+  const { model } = provider;
+  return async (text) => {
+    const hash = createHash('sha256').update(text).digest('hex');
+    try {
+      const { rows } = await pool.query<{ embedding: string }>(embeddingSql.getQueryEmbedding, [
+        model,
+        hash,
+      ]);
+      if (rows[0])
+        return { embedding: z.array(z.number()).parse(JSON.parse(rows[0].embedding)), model };
+    } catch (error) {
+      console.error('Agent Learnings query embedding cache read failed', describeError(error));
+    }
+    const embedding = (await provider.embed([text], 5000))[0]!;
+    try {
+      await pool.query(embeddingSql.putQueryEmbedding, [model, hash, JSON.stringify(embedding)]);
+    } catch (error) {
+      console.error('Agent Learnings query embedding cache write failed', describeError(error));
+    }
+    return { embedding, model };
+  };
 }

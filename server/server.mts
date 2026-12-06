@@ -62,7 +62,7 @@ async function main() {
     : undefined;
   if (!queues) console.error('Agent Learnings indexing is off: set VALKEY_URL to queue embeddings');
   const app = createApi(store, {
-    embed: provider && queryEmbedder(provider),
+    embed: provider && queryEmbedder(provider, pool),
     enqueueEmbed: queues && ((learning) => queues.enqueueEmbeds([learning])),
     limits,
   });

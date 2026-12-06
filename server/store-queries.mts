@@ -50,8 +50,10 @@ export const sql = {
 };
 
 export const embeddingSql = {
+  getQueryEmbedding: readQuery('get-query-embedding'),
   inputs: readQuery('embedding-inputs'),
   putEmbeddings: readQuery('put-embeddings'),
+  putQueryEmbedding: readQuery('put-query-embedding'),
   reject: readQuery('reject-embeddings'),
   sweep: readQuery('sweep-embeddings'),
 };

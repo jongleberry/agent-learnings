@@ -35,7 +35,7 @@ Send a `repository` and any of the filters below. Every filter narrows the resul
 | `maxSearchHits` | Learnings returned by search at most this many times in all (a non-negative integer); `0` finds those never returned by search.                                                                                                                                                                         |
 | `maxReads`      | Learnings fetched by id at most this many times in all (a non-negative integer).                                                                                                                                                                                                                        |
 
-`semanticSearch` is not a filter: it ranks the filtered learnings by meaning and never removes one. It needs a running embedding worker and a configured `OPENAI_API_KEY`, and it only ranks learnings embedded by the current model. It cannot be combined with `since` or `order: "leastUsed"`.
+`semanticSearch` is not a filter: it ranks the filtered learnings by meaning and never removes one. It needs a running embedding worker and a configured `OPENAI_API_KEY`, and it only ranks learnings embedded by the current model. The query text is embedded once per model: the vector is cached by the text's hash (the text is not stored), so a repeated `semanticSearch` makes no provider call. It cannot be combined with `since` or `order: "leastUsed"`.
 
 ### Order
 
