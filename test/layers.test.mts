@@ -25,6 +25,7 @@ function violations(file: string, source: string): string[] {
 }
 
 function sources(directory: string): string[] {
+  // no-mistakes-disable-next-line test-no-live-repository-scan -- the policy under test is the import layering of the repository's own sources
   return readdirSync(directory, { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith('.mts'))
     .map((name) => join(directory, name));

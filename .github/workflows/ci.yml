@@ -22,19 +22,27 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+        timeout-minutes: 10
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
           cache: pnpm
+        timeout-minutes: 10
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - run: pnpm lint
+        timeout-minutes: 10
       - run: pnpm lint:package
+        timeout-minutes: 10
       - run: npm pack --dry-run
+        timeout-minutes: 10
       - name: Lint workflows and scan committed secrets
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git --redact /repo
+        timeout-minutes: 10
       - name: Check dependency licenses and vulnerabilities
         run: |
           pnpm licenses list --json | jq -e 'length > 0 and (keys - ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BlueOak-1.0.0", "ISC", "MIT", "MPL-2.0"] | length == 0)'
@@ -42,12 +50,14 @@ jobs:
           echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum --check
           chmod +x "$RUNNER_TEMP/osv-scanner"
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pnpm-lock.yaml
+        timeout-minutes: 10
       - name: Check source-file complexity
         run: |
           curl --fail --silent --show-error --location --max-time 60 --output "$RUNNER_TEMP/scc.tar.gz" https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_x86_64.tar.gz
           echo "c7328436d3027f4357d3d7853f7dc3ac2bbcb4ca08f1adad91a27c593884079b  $RUNNER_TEMP/scc.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/scc.tar.gz" -C "$RUNNER_TEMP" scc
           "$RUNNER_TEMP/scc" --by-file --format json client server shared | jq -e '[.[].Files[]] | length > 0 and all(.[]; .Complexity <= 50)'
+        timeout-minutes: 10
       - name: Lint and build the container
         run: |
           curl --fail --silent --show-error --location --max-time 60 --output "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
@@ -55,6 +65,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/hadolint"
           "$RUNNER_TEMP/hadolint" Dockerfile
           docker build --tag agent-learnings:ci .
+        timeout-minutes: 10
   coverage:
     name: PostgreSQL 18 and 100% coverage
     runs-on: ubuntu-latest
@@ -89,18 +100,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        timeout-minutes: 10
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
           cache: pnpm
+        timeout-minutes: 10
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - run: pnpm test
+        timeout-minutes: 10
       - name: Check SQL, schema, and workflows with no-mistakes
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         # The tests migrated this database; the script reads its schema into a catalog first.
         run: pnpm lint:no-mistakes
+        timeout-minutes: 10
       - name: Serve a learning from the packed npm artifact
         env:
           PGPASSWORD: local_ci
@@ -136,7 +153,9 @@ jobs:
           # The MCP server is loaded lazily, so complete an initialize handshake through the packed CLI.
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' |
             timeout 20 node "$cli" mcp | head -n 1 | jq -e '.id == 1 and (.result.serverInfo.name | length > 0)'
+        timeout-minutes: 10
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           files: coverage/lcov.info
+        timeout-minutes: 10

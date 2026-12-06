@@ -2,6 +2,13 @@
 # The script first reads the schema of the migrated database at DATABASE_URL into
 # server/schema-catalog.json, which is generated and not committed.
 #
+# This repository is a reference consumer of no-mistakes: it enables every rule that applies to it.
+# Rules left out, and why: the React, Next.js, Playwright, Storybook, Rust, Swift, C# and Terraform rules
+# (no such code here); test-correspondence and vitest-test-correspondence (tests sit in test/, not beside
+# their source, and one file often covers several modules); test-no-unmocked-dynamic-imports (the tests run
+# the real lazily imported CLI commands); github-actions-docker-host-ports (CI reaches its service
+# containers on fixed host ports); crap (a repeat of complexity, since every file is covered).
+#
 # Every statement the server runs lives in a .sql file under server/sql, so the PostgreSQL rules read
 # those files (`executorNames: []`) instead of following `.query()` calls through TypeScript.
 # server/sql/fragments holds expressions spliced into statements at load time; it is not a statement.
@@ -11,7 +18,8 @@ reportUnusedAllowEntries: report
 
 rules:
   # Statements the server runs: every one names its columns, is bounded, pages by keyset,
-  # compares uuid columns untransformed, and changes no schema.
+  # compares uuid columns untransformed, changes no schema, and orders multi-row upserts.
+  # server/sql is the only place statements live, so the TypeScript executor rules have nothing to read.
   - rule: postgres-explicit-columns
     scope: repository
     options:
@@ -48,8 +56,73 @@ rules:
       bannedStatements: [ddl]
       sqlInclude: ['server/sql/*.sql']
       exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+  - rule: postgres-conflict-ordering
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-generated-column-predicates
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-no-duplicate-keyed-lookups
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-no-generated-column-writes
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-grouping-not-aggregation
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-lock-ordering
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-lock-reason
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-lock-written-rows-only
+    scope: repository
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-sql-shape-policy
+    scope: repository
+    include: ['server/**']
+    exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
+    options:
+      executorNames: []
+      sqlInclude: ['server/sql/*.sql']
+      schemaCatalogPath: server/schema-catalog.json
 
-  # Schema: named constraints, indexed foreign keys with an explicit ON DELETE, uuid keys.
+  # Schema: named constraints, indexed foreign keys with an explicit ON DELETE, uuid keys, commented tables,
+  # relational storage, and non-negative counters. (The schema catalog rules read the migrated database.)
   - rule: postgres-require-named-constraints
     scope: repository
     options:
@@ -70,6 +143,10 @@ rules:
     scope: repository
     options:
       sqlInclude: ['server/sql/migrations/*.sql']
+  - rule: postgres-constraint-validate
+    scope: repository
+    options:
+      sqlInclude: ['server/sql/migrations/*.sql']
   - rule: postgres-key-column-types
     scope: repository
     options:
@@ -80,19 +157,281 @@ rules:
           reason: A revision is keyed by its learning's uuid and a version number within it.
         - object: constraint:learning_usage_daily.learning_usage_daily_pkey
           reason: A usage row is keyed by its learning's uuid and the UTC day it counts.
+  - rule: postgres-array-columns
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      allow:
+        - object: column:learnings.paths
+          reason: A learning's scopes are matched as a set against the paths an agent lists, with array operators on a GIN index; a child table would turn each search into a join.
+  - rule: postgres-column-naming
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      typeRules:
+        - types: ['timestamp with time zone', 'timestamp without time zone']
+          namePattern: '_at$'
+          hint: end timestamp columns in _at
+  - rule: postgres-duplicate-function-body
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-finite-text-columns
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-json-relation-ids
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-polymorphic-target
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+  - rule: postgres-relational-storage
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      allowedTypes:
+        - type: vector
+          reason: The pgvector extension type of the embedding column.
+      opaqueJson:
+        - object: column:learnings.source
+          reason: Who saved the learning (harness, model, session, and optional PR or commit); reviewers read it, nothing joins by it.
+        - object: column:learning_links.source
+          reason: Who saved the link, in the same shape as learnings.source; nothing joins by it.
+        - object: column:learning_revisions.snapshot
+          reason: An append-only copy of a learning at one version, read back whole by history.
+  - rule: postgres-required-comments
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      allow:
+        - object: table:schema_migrations
+          reason: The migrator creates this bootstrap table in code before it applies any migration.
+  - rule: postgres-column-check-constraints
+    scope: repository
+    options:
+      schemaCatalogPath: server/schema-catalog.json
+      columns:
+        - pattern: '*'
+          types: [smallint, integer, bigint]
+          require: non-negative
 
-  # TypeScript.
+  # Tests: no retries, mocks or dependency pins, no repository scans or schema changes beyond the ones
+  # allowed with a reason, and no oversized fixtures.
+  - rule: test-no-retries
+    scope: repository
+  - rule: test-no-dependency-pins
+    scope: repository
+  - rule: test-no-live-repository-scan
+    scope: repository
+  - rule: no-test-git-sha
+    scope: repository
+    include: ['test/**/*.mts']
+  - rule: no-raw-ephemeral-port
+    scope: repository
+  - rule: integration-test-no-mocks
+    scope: repository
+    include: ['test/server/**']
+  - rule: test-fixture-size-cap
+    scope: repository
+    options:
+      threshold: 1000
+      # The embedding dimension, and the file-list limit of stale_paths and one past it.
+      exemptions: [1536, 100000, 100001]
+      scopes:
+        tests: ['test/**/*.test.mts']
+        helpers: ['test/**/*-fixture.mts']
+  - rule: postgres-no-test-state-mutation
+    scope: repository
+    options:
+      testGlobs: ['test/server/**/*.test.mts']
+      executorNames: [query]
+  - rule: vitest-default-excludes
+    scope: repository
+    options:
+      config: vitest.config.mts
+
+  # TypeScript: unique exports, constructed errors, no production export kept only for tests,
+  # reachable sources, declared dependencies, bounded complexity and duplication, and lint rules that
+  # stay on.
   - rule: unique-exports
     scope: repository
   - rule: unconstructed-error-class
     scope: repository
+  - rule: production-exports-only-used-by-tests
+    scope: repository
+    options:
+      productionRoots: [client, server, shared]
+      testGlobs: ['test/**/*.test.mts']
+      ignoreExportsUsedInFile: true
+  - rule: required-entrypoint-reachability
+    scope: repository
+    # responses.mts holds types only, which compile away, so nothing reaches it at runtime.
+    exclude: ['shared/responses.mts']
+    options:
+      sourceGlobs: ['client/**/*.mts', 'server/**/*.mts', 'shared/**/*.mts']
+      entrypoints: ['client/cli.mts', 'server/server.mts']
+  - rule: production-dependency-declarations
+    scope: repository
+    options:
+      workspaceRoots: ['.']
+  - rule: complexity
+    scope: repository
+    options:
+      exceptions:
+        - file: server/store.mts
+          symbol: Store::search
+          max: 21
+          reason: One search folds its filters, ordering, cursor and usage counting into a single statement build; splitting it would scatter that one statement.
+  - rule: duplication
+    scope: repository
+    exclude: ['test/**']
+    options:
+      minTokens: 40
+  - rule: forbidden-lint-suppressions
+    scope: repository
+    options:
+      files: ['client/**/*.mts', 'server/**/*.mts', 'shared/**/*.mts', 'test/**/*.mts']
+      ruleIds: [typescript/no-explicit-any, typescript/no-floating-promises, max-lines]
+      banBlanketDisable: true
+  - rule: no-placeholder-never-type-reexports
+    scope: repository
+  - rule: no-empty-or-comments-only-files
+    scope: repository
+  - rule: tsconfig-file-coverage
+    scope: repository
+  - rule: file-extension-policy
+    scope: repository
+    options:
+      scopes:
+        - path: client
+          bannedExtensions: ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']
+        - path: server
+          bannedExtensions: ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']
+        - path: shared
+          bannedExtensions: ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']
+        - path: test
+          bannedExtensions: ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']
 
-  # GitHub Actions.
+  # Packages and dependencies: one registry-only pnpm lockfile, no overrides, a release-age policy whose
+  # exemptions are listed with a reason, and a complete manifest.
+  - rule: lockfile-allowlist
+    scope: repository
+  - rule: package-json-registry-only
+    scope: repository
+  - rule: pnpm-overrides-ban
+    scope: repository
+  - rule: pnpm-release-age-policy
+    scope: repository
+    options:
+      temporaryGroups:
+        - selectors: [cross-spawn@7.1.2]
+          reason: Fixes GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh but is newer than the release-age window.
+          eligibleForRemovalAt: '2026-12-06T00:00:00Z'
+      workspaceYaml: pnpm-workspace.yaml
+      dependabotPath: .github/dependabot.yml
+      lockfilePath: pnpm-lock.yaml
+  - rule: package-json-required-fields
+    scope: repository
+  - rule: package-json-workspace-coverage
+    scope: repository
+  - rule: package-json-export-target-prefix
+    scope: repository
+  - rule: workspace-package-cycles
+    scope: repository
+  - rule: structured-config-policy
+    scope: repository
+    options:
+      policies:
+        - files: [package.json]
+          requiredKeys: [engines.node, packageManager, type]
+        - files: [pnpm-workspace.yaml]
+          requiredKeys: [minimumReleaseAge, engineStrict, saveExact]
+          valueAssertions:
+            - key: minimumReleaseAge
+              kind: positive-number
+  - rule: dependabot-cooldown-policy
+    scope: repository
+    options:
+      minimumDays: 7
+
+  # Documentation: every Markdown file reachable from AGENTS.md, the README linking every docs page, and
+  # no dense tables or diagrams in a long file.
+  - rule: agents-md-max-size
+    scope: repository
+  - rule: markdown-reachability
+    scope: repository
+    include: ['**/*.md']
+    options:
+      rootFilenames: [AGENTS.md]
+      indexFilenames: [README.md]
+      maxDepth: 2
+  - rule: markdown-child-links
+    scope: repository
+    options:
+      groups:
+        - parents: ['README.md']
+          children: ['docs/*.md']
+          requireWholeFile: true
+  - rule: markdown-link-display-text
+    scope: repository
+  - rule: markdown-structure-budget
+    scope: repository
+    options:
+      maxTables: 3
+  - rule: markdown-eval-tests
+    scope: repository
+
+  # GitHub Actions: pinned actions, bounded jobs and steps, minimal permissions, no stored credentials,
+  # and no untrusted input in scripts.
   - rule: github-actions-pinned-hash
     scope: repository
   - rule: github-actions-job-timeouts
     scope: repository
+  - rule: github-actions-step-timeouts
+    scope: repository
   - rule: github-actions-checkout-credentials
     scope: repository
   - rule: github-actions-job-permissions
+    scope: repository
+  - rule: github-actions-action-timeout-pair
+    scope: repository
+  - rule: github-actions-download-integrity
+    scope: repository
+  - rule: github-actions-env-policy
+    scope: repository
+  - rule: github-actions-local-action-checkout
+    scope: repository
+  - rule: github-actions-no-poll-wait-job
+    scope: repository
+  - rule: github-actions-no-required-pr-path-filters
+    scope: repository
+    options:
+      workflows: [.github/workflows/ci.yml, .github/workflows/workflow-security.yml]
+  - rule: github-actions-pr-diff-range
+    scope: repository
+  - rule: github-actions-reusable-workflow-permissions
+    scope: repository
+  - rule: github-actions-run-command-policy
+    scope: repository
+  - rule: github-actions-script-expressions
+    scope: repository
+  - rule: github-actions-workflow-script-paths
+    scope: repository
+  - rule: github-actions-test-timeout-literals
+    scope: repository
+  - rule: github-actions-composite-step-schema
+    scope: repository
+  - rule: github-actions-max-inline-script-lines
+    scope: repository
+    options:
+      # CI's packed-artifact smoke test is one 26-line script; anything longer belongs in a file.
+      maxLines: 30
+
+  # Repository hygiene.
+  - rule: no-mistakes-config
+    scope: repository
+  - rule: no-sparse-checkout
     scope: repository
