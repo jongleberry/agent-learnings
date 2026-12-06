@@ -326,6 +326,9 @@ rules:
   - rule: pnpm-release-age-policy
     scope: repository
     options:
+      permanentPackages:
+        - pattern: 'no-mistakes*'
+          reason: First-party; this repository is one of its reference consumers.
       temporaryGroups:
         - selectors: [cross-spawn@7.1.2]
           reason: Fixes GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh but is newer than the release-age window.
