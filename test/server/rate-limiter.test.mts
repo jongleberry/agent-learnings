@@ -1,6 +1,12 @@
+import { setTimeout } from 'node:timers/promises';
 import { expect, it, vi } from 'vitest';
 import type { EmbeddingProvider } from '../../server/embeddings.mjs';
 import { RateLimiter, fitting, rateLimited } from '../../server/rate-limiter.mjs';
+
+vi.mock('node:timers/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:timers/promises')>();
+  return { ...actual, setTimeout: vi.fn(actual.setTimeout) };
+});
 
 /** A clock that only moves when the limiter sleeps, recording each wait. */
 function fakeClock() {
@@ -53,11 +59,18 @@ it('waits for the limiter before every provider request, including one-input ret
   const provider: EmbeddingProvider = { model: 'm', embed };
   const limited = rateLimited(provider, limiter);
   expect(limited.model).toBe('m');
-  await expect(limited.embed(['abcdef', 'abc'], 1000)).resolves.toEqual([[1], [1]]);
+  const { signal } = new AbortController();
+  await expect(limited.embed(['abcdef', 'abc'], 1000, signal)).resolves.toEqual([[1], [1]]);
   await limited.embed(['abcd', ''], 1000);
   // Tokens are estimated on the high side: one per three characters, rounded up per input.
-  expect(acquire.mock.calls).toEqual([[3], [2]]);
-  expect(embed).toHaveBeenCalledTimes(2);
+  expect(acquire.mock.calls).toEqual([
+    [3, signal],
+    [2, undefined],
+  ]);
+  expect(embed.mock.calls).toEqual([
+    [['abcdef', 'abc'], 1000, signal],
+    [['abcd', ''], 1000, undefined],
+  ]);
 });
 
 it('charges a request larger than the whole token budget the full budget instead of waiting forever', async () => {
@@ -80,34 +93,76 @@ it('groups items in order so each group fits the budget, and sends an oversized 
   expect(fitting([], length, 5)).toEqual([]);
 });
 
-it('rejects waiting and later requests once closed, so a stopping worker sends nothing more', async () => {
-  const limiter = new RateLimiter(
-    { requestsPerMinute: 1, tokensPerMinute: 1000 },
-    { now: () => 0, sleep: () => new Promise(() => undefined) },
+it('rejects a request already aborted before counting it', async () => {
+  const clock = fakeClock();
+  const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1000 }, clock);
+  await expect(limiter.acquire(1, AbortSignal.abort(new Error('stopped')))).rejects.toThrow(
+    'stopped',
   );
+  // Nothing was counted, so the one-request budget is still free and this does not sleep.
   await limiter.acquire(1);
-  const waiting = limiter.acquire(1);
-  limiter.close();
-  await expect(waiting).rejects.toThrow('closed');
-  await expect(limiter.acquire(1)).rejects.toThrow('closed');
+  expect(clock.waits).toEqual([]);
 });
 
-it('waits on the system clock by default', async () => {
-  vi.useFakeTimers();
-  try {
-    const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1000 });
-    await limiter.acquire(1);
-    let done = false;
-    const second = limiter.acquire(1).then(() => {
-      done = true;
-      return done;
-    });
-    await vi.advanceTimersByTimeAsync(59_999);
-    expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await second;
-    expect(done).toBe(true);
-  } finally {
-    vi.useRealTimers();
-  }
+it('passes the signal to the clock sleep and rejects when it aborts', async () => {
+  const sleeps: (AbortSignal | undefined)[] = [];
+  const limiter = new RateLimiter(
+    { requestsPerMinute: 1, tokensPerMinute: 1000 },
+    {
+      now: () => 0,
+      sleep: (_ms, signal) => {
+        sleeps.push(signal);
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    },
+  );
+  await limiter.acquire(1);
+  const controller = new AbortController();
+  const waiting = limiter.acquire(1, controller.signal);
+  await vi.waitFor(() => expect(sleeps).toEqual([controller.signal]));
+  controller.abort(new Error('closing'));
+  await expect(waiting).rejects.toThrow('closing');
+});
+
+it('does not let an aborted waiter reject or block the next one', async () => {
+  const clock = fakeClock();
+  const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1000 }, clock);
+  await limiter.acquire(1);
+  const controller = new AbortController();
+  const aborted = limiter.acquire(1, controller.signal);
+  const next = limiter.acquire(1);
+  controller.abort(new Error('closing'));
+  await expect(aborted).rejects.toThrow('closing');
+  await expect(next).resolves.toBeUndefined();
+});
+
+const timers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
+
+it('clears the pending timer when a waiting request is aborted', async () => {
+  const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1000 });
+  await limiter.acquire(1);
+  const before = timers();
+  const controller = new AbortController();
+  const waiting = limiter.acquire(1, controller.signal);
+  const rejection = expect(waiting).rejects.toThrow();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(timers()).toBe(before + 1);
+  controller.abort();
+  await rejection;
+  expect(timers()).toBe(before);
+});
+
+it('waits on the system clock by default, for the rest of the window', async () => {
+  let sleepMs: unknown;
+  vi.mocked(setTimeout).mockImplementationOnce(async (ms) => {
+    sleepMs = ms;
+    throw new Error('slept');
+  });
+  const limiter = new RateLimiter({ requestsPerMinute: 1, tokensPerMinute: 1000 });
+  await limiter.acquire(1);
+  await expect(limiter.acquire(1)).rejects.toThrow('slept');
+  expect(sleepMs).toBeGreaterThan(59_000);
+  expect(sleepMs).toBeLessThanOrEqual(60_000);
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { Queue, Worker } from 'glide-mq';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { embeddingConfigSchema } from '../../server/embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl } from '../../server/embedding-queues.mjs';
 import { startEmbeddingWorker } from '../../server/embedding-worker.mjs';
@@ -267,4 +267,57 @@ it('closes the consumers and queues when a schedule cannot be written at startup
   expect(closeConsumer).toHaveBeenCalledTimes(2);
   // The worker's own queue clients; the producer opened by start() is closed by afterEach.
   expect(closeQueue).toHaveBeenCalledTimes(2);
+});
+
+it('force-closing returns promptly while a job waits on the provider, aborting its signal', async () => {
+  let signal: AbortSignal | undefined;
+  provider.embed.mockImplementation(
+    (_inputs, _timeout, abort) =>
+      new Promise((_resolve, reject) => {
+        signal = abort;
+        abort?.addEventListener('abort', () => reject(abort.reason), { once: true });
+      }),
+  );
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const queues = await start();
+  const learning = await create('Waiting');
+  await queues.enqueueEmbeds([{ id: learning.id, version: 1 }]);
+  await vi.waitFor(() => expect(signal).toBeDefined(), { timeout: 10_000 });
+
+  const started = Date.now();
+  await worker!.close();
+  worker = undefined;
+
+  expect(signal!.aborted).toBe(true);
+  expect(Date.now() - started).toBeLessThan(5000);
+});
+
+it('aborts a batch that holds job signals glide-mq did not abort, as soon as closing starts', async () => {
+  let signal: AbortSignal | undefined;
+  provider.embed.mockImplementation(
+    (_inputs, _timeout, abort) =>
+      new Promise((_resolve, reject) => {
+        signal = abort;
+        abort?.addEventListener('abort', () => reject(abort.reason), { once: true });
+      }),
+  );
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // Stands in for a batch activated after close(true) began: glide-mq never aborts its job signals.
+  // The method is private and inherited, so an own property on Worker.prototype shadows it until removed.
+  expect(Reflect.get(Worker.prototype, 'abortActiveJobsForClose')).toBeTypeOf('function');
+  Reflect.set(Worker.prototype, 'abortActiveJobsForClose', () => undefined);
+  onTestFinished(() => {
+    Reflect.deleteProperty(Worker.prototype, 'abortActiveJobsForClose');
+  });
+  const queues = await start();
+  const learning = await create('Activated late');
+  await queues.enqueueEmbeds([{ id: learning.id, version: 1 }]);
+  await vi.waitFor(() => expect(signal).toBeDefined(), { timeout: 10_000 });
+
+  const started = Date.now();
+  await worker!.close();
+  worker = undefined;
+
+  expect(signal!.aborted).toBe(true);
+  expect(Date.now() - started).toBeLessThan(5000);
 });

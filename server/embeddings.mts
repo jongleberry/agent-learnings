@@ -31,8 +31,11 @@ export class ProviderError extends Error {
 
 export interface EmbeddingProvider {
   readonly model: string;
-  /** Embeds every input in one request; the vectors come back in input order. */
-  embed(inputs: string[], timeoutMs: number): Promise<number[][]>;
+  /**
+   * Embeds every input in one request; the vectors come back in input order. Aborting `signal`
+   * cancels the request, or the wait for a rate-limit permit, and rejects.
+   */
+  embed(inputs: string[], timeoutMs: number, signal?: AbortSignal): Promise<number[][]>;
 }
 
 /** A query vector and the model that made it; only stored vectors of that model are compared. */

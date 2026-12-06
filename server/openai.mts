@@ -19,12 +19,13 @@ function parseVectors(body: unknown, count: number): number[][] {
 export function openAIEmbeddings(apiKey: string, model: string): EmbeddingProvider {
   return {
     model,
-    async embed(inputs, timeoutMs) {
+    async embed(inputs, timeoutMs, signal) {
+      const timeout = AbortSignal.timeout(timeoutMs);
       const response = await fetch(`${apiBase}/v1/embeddings`, {
         method: 'POST',
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
         body: JSON.stringify({ model, input: inputs, dimensions: embeddingDimensions }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.any(signal ? [signal, timeout] : [timeout]),
       });
       if (!response.ok) {
         await response.body?.cancel();
