@@ -65,20 +65,27 @@ jobs:
             echo "::error::The organization RELEASE_TOKEN secret is not available to this repository. It must be a token whose owner may bypass the main ruleset."
             exit 1
           fi
+        timeout-minutes: 10
       # Release main, whichever branch the run was started on. No credential is stored: only the
       # push step below reads RELEASE_TOKEN, so install, lint, and test steps cannot push.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
+        timeout-minutes: 10
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
           package-manager-cache: false
+        timeout-minutes: 10
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - run: pnpm lint
+        timeout-minutes: 10
       - run: pnpm test
+        timeout-minutes: 10
       - id: bump
         name: Bump the version, commit, tag, and push
         env:
@@ -110,6 +117,7 @@ jobs:
             push --atomic origin HEAD:main "v$version"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+        timeout-minutes: 10
 
   publish:
     name: Publish to npm
@@ -125,14 +133,19 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
+        timeout-minutes: 10
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
+        timeout-minutes: 10
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
       - run: pnpm build
+        timeout-minutes: 10
       - name: Publish with trusted publishing
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -150,6 +163,7 @@ jobs:
             exit 0
           fi
           npm publish --access public
+        timeout-minutes: 10
 
   github-release:
     name: Create the GitHub release
@@ -168,3 +182,4 @@ jobs:
             exit 0
           fi
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "v$VERSION"
+        timeout-minutes: 5

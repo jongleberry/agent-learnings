@@ -13,3 +13,5 @@ minimumReleaseAge: 10080
 # release-age window; without this the lockfile falls back to the vulnerable 7.0.6. Remove after 2026-12-06.
 minimumReleaseAgeExclude:
   - cross-spawn@7.1.2
+  # First-party, so a release is taken as soon as it is published.
+  - 'no-mistakes*'

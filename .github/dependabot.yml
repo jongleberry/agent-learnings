@@ -6,6 +6,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+      # First-party packages need no cooldown; they match minimumReleaseAgeExclude.
+      exclude: ['no-mistakes*']
     ignore:
       # Upgrade TypeScript majors by hand; they can change strictness and emitted modules.
       - dependency-name: typescript

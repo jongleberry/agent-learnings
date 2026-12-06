@@ -21,6 +21,7 @@ afterAll(async () => {
 
 it('applies numbered migrations once, in order, and records them', async () => {
   const schema = `voucha_tmp_migrate_${randomUUID().replaceAll('-', '')}`;
+  // no-mistakes-disable-next-line postgres-no-test-state-mutation -- the migration test applies every migration to a schema of its own, dropped below
   await pool.query(`CREATE SCHEMA ${schema}`);
   const scratch = new Pool({ connectionString, options: `-c search_path=${schema},public` });
   try {
@@ -37,6 +38,7 @@ it('applies numbered migrations once, in order, and records them', async () => {
     });
   } finally {
     await scratch.end();
+    // no-mistakes-disable-next-line postgres-no-test-state-mutation -- drops the scratch schema this test created
     await pool.query(`DROP SCHEMA ${schema} CASCADE`);
   }
 });

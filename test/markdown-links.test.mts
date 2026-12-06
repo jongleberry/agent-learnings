@@ -9,6 +9,7 @@ const link =
 
 function markdownFiles(): string[] {
   const roots = ['docs', 'plugins'].flatMap((directory) =>
+    // no-mistakes-disable-next-line test-no-live-repository-scan -- the policy under test is that the repository's own Markdown links resolve
     readdirSync(join(root, directory), { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith('.md') && !name.includes('node_modules'))
       .map((name) => join(root, directory, name)),
