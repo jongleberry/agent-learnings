@@ -79,6 +79,10 @@ export async function startEmbeddingWorker(options: {
     requestsPerMinute: config.requestsPerMinute,
     tokensPerMinute: config.tokensPerMinute,
   });
+  // Aborted as soon as the worker starts closing. glide-mq gives each batch its job signals when it
+  // dispatches the batch, so a batch activated after close(true) began holds signals that nothing
+  // aborts; this one reaches it too.
+  const stopping = new AbortController();
   const context: JobContext = {
     store,
     provider: rateLimited(provider, limiter),
@@ -95,7 +99,7 @@ export async function startEmbeddingWorker(options: {
           jobs.map((job) => job.data),
           // glide-mq sets a signal on every batch job and aborts it when `close(true)` force-closes
           // the worker, which ends a wait for a rate-limit permit.
-          AbortSignal.any(jobs.map((job) => job.abortSignal!)),
+          AbortSignal.any([stopping.signal, ...jobs.map((job) => job.abortSignal!)]),
         ),
       );
       return jobs.map(() => null);
@@ -138,6 +142,7 @@ export async function startEmbeddingWorker(options: {
   let reconciler: NodeJS.Timeout | undefined;
   async function closeAll() {
     clearInterval(reconciler);
+    stopping.abort();
     // Force-closing the embed worker aborts its in-flight jobs' signals, which ends their waits for
     // a rate-limit permit and any request in flight. Those jobs are not failed: they stay active and
     // glide-mq's stalled-job recovery replays them, in this or a later worker. The maintenance
