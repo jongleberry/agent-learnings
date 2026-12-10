@@ -128,6 +128,7 @@ for (const row of rows.filter((candidate) => ran.includes(candidate.case))) {
   arm(row, '', under);
   arm(row, 'baseline_', base);
   Object.assign(row, {
+    run_started: withArm.run.startedAt,
     run_date: withArm.run.startedAt.slice(0, 10),
     commit,
     agent_model: withArm.run.suite.modelOverride,

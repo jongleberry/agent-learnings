@@ -7,8 +7,12 @@ import { gapRate, suiteRate } from './suite-stats.mjs';
 
 const pct = (value) => String(Math.round(value));
 const signed = (value) => `${value > 0 ? '+' : ''}${pct(value)}`;
-/** A run is one date, commit, and pair of models: two runs on one day are still told apart. */
-export const runOf = (row) => `${row.run_date} \`${row.commit}\` ${row.agent_model}`;
+/**
+ * A run is the session that started the arm under test, so two runs on one day, commit, and
+ * model are still told apart.
+ */
+const runOf = (row) => row.run_started;
+const runName = (row) => `${row.run_started} (\`${row.commit}\`, ${row.agent_model})`;
 /** The passes a case needs to meet its target, in whole numbers so no float rounds one up. */
 export const neededPasses = (row) =>
   Math.floor((Number(row.target) * Number(row.planned) + 99) / 100);
@@ -28,7 +32,9 @@ const dollars = (rows, column) =>
 
 const newestRun = (rows) => {
   const measured = rows.filter((row) => row.passed !== '');
-  return measured.toSorted((a, b) => runOf(a).localeCompare(runOf(b))).at(-1);
+  return measured
+    .toSorted((a, b) => (runOf(a) < runOf(b) ? -1 : runOf(a) > runOf(b) ? 1 : 0))
+    .at(-1);
 };
 
 const runBlock = (rows) => {
@@ -44,7 +50,7 @@ const runBlock = (rows) => {
   );
   const [gap, low, high] = gapRate(arms[0].map((entry, index) => [entry, arms[1][index]]));
   return [
-    `Run of ${newest.run_date} on commit \`${newest.commit}\`. Agent \`${newest.agent_model}\`, judge \`${newest.judge_model}\` (it plays the \`type: agent\` mocks; no case uses a model-judged grader). ${newest.harness_version.replace(/^claude /, 'Claude Code ')}. ${newest.planned} attempts per case in each arm, both arms in one session. Cost: agent ${dollars(run, 'cost_usd')} with descriptions and ${dollars(run, 'baseline_cost_usd')} without; judging ${dollars(run, 'judge_cost_usd')} and ${dollars(run, 'baseline_judge_cost_usd')}. The runner's JSON does not report what the \`type: agent\` mocks cost.${carried ? ` The suite rates below cover this run's ${run.length} cases; ${carried} rows in the table come from other runs and are marked.` : ''}`,
+    `Run started ${newest.run_started} on commit \`${newest.commit}\`. Agent \`${newest.agent_model}\`, judge \`${newest.judge_model}\` (it plays the \`type: agent\` mocks; no case uses a model-judged grader). ${newest.harness_version.replace(/^claude /, 'Claude Code ')}. ${newest.planned} attempts per case in each arm, both arms in one session. Cost: agent ${dollars(run, 'cost_usd')} with descriptions and ${dollars(run, 'baseline_cost_usd')} without; judging ${dollars(run, 'judge_cost_usd')} and ${dollars(run, 'baseline_judge_cost_usd')}. The runner's JSON does not report what the \`type: agent\` mocks cost.${carried ? ` The suite rates below cover this run's ${run.length} cases; ${carried} rows in the table come from other runs and are marked.` : ''}`,
     '',
     '|                                 | With descriptions | Without descriptions |',
     '| ------------------------------- | ----------------- | -------------------- |',
@@ -67,7 +73,7 @@ const resultsTable = (rows) => {
       row.ceiling === 'yes' ? 'ceiling' : '',
       row.group.split(' ').includes('guard') ? 'guard' : '',
       newest && row.passed !== '' && runOf(row) !== runOf(newest)
-        ? `from the ${runOf(row)} run`
+        ? `from the run started ${runName(row)}`
         : '',
     ].filter(Boolean);
     lines.push(
