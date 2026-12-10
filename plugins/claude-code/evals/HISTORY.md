@@ -2,6 +2,12 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Review fixes to two graders and two mocks (not re-measured)
+
+- `update-complete`'s grader now accepts the two saved paths in either order. `paginate-cursor`'s `next-page` now needs the next page's `paths` to be the payments folder and no added text filter, instead of the word "payments" anywhere.
+- The suite-wide `link` mock now answers `{linked}`, the real shape, echoing the call's ids. `update-complete`'s `update` mock now returns the saved learning with 5 attempts in every field.
+- No run since. Re-grading the recorded traces of all four arms with the new graders gives the same counts. The mock answers come after the graded calls, so they cannot change the recorded counts; they can change what an agent does next in a future run.
+
 ## 2026-12-10: Sonnet and Haiku, both arms (first measured runs)
 
 - Commit: base `6c99f35` with this suite as first merged. Claude Code 2.1.341. 3 attempts per case in each arm; all four arms ran in one session, 09:20 to 09:25 UTC.

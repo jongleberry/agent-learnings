@@ -82,9 +82,15 @@ const problems = [];
 const names = caseNames();
 for (const name of names) {
   const row = rows.find((candidate) => candidate.case === name);
-  if (!row) problems.push(`${name}: no row in cases.csv`);
-  else if (!promptTags(name).includes(`priority-${row.priority}`))
-    problems.push(`${name}: prompt.md tags lack priority-${row.priority}`);
+  if (!row) {
+    problems.push(`${name}: no row in cases.csv`);
+    continue;
+  }
+  // The runner selects cases by these tags, so they must be the CSV's group and priority exactly.
+  const expected = [...row.group.split(' '), `priority-${row.priority}`].toSorted().join(' ');
+  const tags = promptTags(name).toSorted().join(' ');
+  if (tags !== expected)
+    problems.push(`${name}: prompt.md tags [${tags}] differ from cases.csv [${expected}]`);
 }
 for (const row of rows)
   if (!names.includes(row.case)) problems.push(`${row.case}: in cases.csv but has no case folder`);
@@ -110,6 +116,11 @@ const withArm = load('with');
 const withoutArm = load('without');
 for (const run of [withArm, withoutArm])
   if (run.partial) throw new Error(`run ${run.startedAt} is partial: rerun it before recording`);
+// The gap is only the descriptions' effect when everything else about the two arms is the same.
+const setup = (run) =>
+  `agent ${run.suite.modelOverride}, judge ${run.suite.judgeModel}, claude ${run.claudeVersion}`;
+if (setup(withArm) !== setup(withoutArm))
+  throw new Error(`the arms differ: with ${setup(withArm)}; without ${setup(withoutArm)}`);
 const tally = (run, name) => {
   const attempts = run.cases.find((entry) => entry.name === name)?.arms.with;
   if (!attempts) return undefined;
@@ -133,9 +144,15 @@ for (const row of rows) {
   const under = tally(withArm, row.case);
   const base = tally(withoutArm, row.case);
   if (!under || !base) continue;
+  // Targets and intervals assume the planned number of attempts in both arms.
+  if (under.attempts !== Number(row.planned) || base.attempts !== Number(row.planned))
+    throw new Error(
+      `${row.case}: ${under.attempts} and ${base.attempts} attempts, ${row.planned} planned`,
+    );
   arm(row, '', under);
   arm(row, 'baseline_', base);
-  const needed = Math.ceil((Number(row.target) * Number(row.planned)) / 100);
+  // Whole numbers only: a floating-point product can round up one pass too many.
+  const needed = Math.floor((Number(row.target) * Number(row.planned) + 99) / 100);
   Object.assign(row, {
     run_date: withArm.startedAt.slice(0, 10),
     commit,

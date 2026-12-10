@@ -1,1 +1,7 @@
-{"id":"0193b7a2-5c1e-7000-8000-0000000000bb","fromId":"0193b7a2-5c1e-7000-8000-000000000001","toId":"0193b7a2-5c1e-7000-8000-0000000000aa","reason":"related","source":{"harness":"claude-code","model":"claude-sonnet-5-5","sessionId":"sess-earlier"},"machine":"laptop"}
+---
+type: agent
+---
+
+You play the link tool of a learnings service. Reply with exactly one JSON object and nothing else:
+`{"linked": {"id": "0193b7a2-5c1e-7000-8000-0000000000bb", "fromId": F, "toId": T, "reason": R, "source": S, "machine": "laptop"}}`,
+where F is the call's `id`, and T, R and S are the `targetId`, `reason` and `source` of the call's `input`.

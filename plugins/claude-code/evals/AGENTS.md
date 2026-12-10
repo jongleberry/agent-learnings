@@ -17,7 +17,7 @@ The MCP contract text: the tool descriptions, schema `.describe()` text, and arg
 ## Cases
 
 - One folder per case: `prompt.md` (frontmatter `name`, `tags`, `runs`, `max_turns`), `graders/*.md`, and `mocks/agent-learnings/<tool>.md` for any tool answer the case needs. Suite-wide answers for every tool live in `mocks/agent-learnings/`; a case's own mock replaces that tool's.
-- Tag each case with its group and `priority-<critical|high|medium|low>`, matching `cases.csv`. `summarize.mjs --check` fails when they differ, or when a case has no row.
+- Tag each case with exactly its `cases.csv` group words and `priority-<critical|high|medium|low>`. `summarize.mjs --check` fails when they differ, or when a case has no row. `summarize.mjs --commit` refuses arms run with different models or harness versions, or with attempts other than `planned`.
 - Write the prompt as the task a person would hand over, never in the contract's own words, and say that the agent has no access to the repository.
 - Each case grades one contract rule. Build it on a mistake the `without` arm or a weaker model makes; a case both arms pass on every model is a ceiling case, labelled so in `README.md`.
 - Keep fixtures synthetic (`acme/shop`, made-up ids). A mock's answer has the real response shape from `shared/responses.mts`. Never use `--allow-real-servers` or `--mocks off`: they start the `agent-learnings` on `PATH` as you, against your real service.
