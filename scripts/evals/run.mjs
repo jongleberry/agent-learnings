@@ -10,15 +10,7 @@
 // The HTML report stays local: pass --publish-report to also publish it privately to claude.ai.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileDigest, fingerprint } from './fingerprint.mjs';
@@ -44,8 +36,10 @@ const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
 // Both arms write the one mocked tools/list, so two runs in a checkout must not overlap. The lock
-// holds its owner's pid, so a lock left by a run that was killed is taken over, not obeyed.
+// holds its owner's pid, so a lock left by a run that was killed (Ctrl+C ends this process without
+// any cleanup) is taken over, not obeyed.
 const lock = join(results, '.run.lock');
+const mine = `${process.pid}\n`;
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -54,29 +48,40 @@ const alive = (pid) => {
     return error.code === 'EPERM';
   }
 };
-const takeLock = () => {
+const holder = () => {
   try {
-    const fd = openSync(lock, 'wx');
-    writeFileSync(fd, `${process.pid}\n`);
-    return fd;
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    const owner = Number(readFileSync(lock, 'utf8').trim());
-    if (owner && alive(owner)) {
-      console.error(`another eval run (pid ${owner}) is in progress in this checkout`);
-      process.exit(1);
-    }
-    rmSync(lock, { force: true });
-    return takeLock();
+    return readFileSync(lock, 'utf8');
+  } catch {
+    return null;
   }
 };
-const lockFd = takeLock();
+const takeLock = () => {
+  // Write the pid first and link it into place: the lock never exists without its owner's pid.
+  const draft = `${lock}.${process.pid}`;
+  writeFileSync(draft, mine);
+  try {
+    linkSync(draft, lock);
+    return;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  } finally {
+    rmSync(draft, { force: true });
+  }
+  const held = holder();
+  if (held === null) return takeLock();
+  const owner = Number(held.trim());
+  if (!Number.isInteger(owner) || owner <= 0 || alive(owner)) {
+    console.error(`${lock} is held by pid ${held.trim() || '?'}: another eval run is in progress`);
+    process.exit(1);
+  }
+  // Remove it only if it still names that dead run, so a lock another run just took stays.
+  if (holder() === held) rmSync(lock, { force: true });
+  return takeLock();
+};
+takeLock();
 process.on('exit', () => {
-  closeSync(lockFd);
-  rmSync(lock, { force: true });
+  if (holder() === mine) rmSync(lock, { force: true });
 });
-// Ctrl+C would otherwise end the process without the exit handler above.
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
 
 const arms = ['with', 'without'];
 const paths = (arm) => ({
