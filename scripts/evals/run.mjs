@@ -19,22 +19,34 @@ if (arm !== 'with' && arm !== 'without') {
   console.error('usage: node scripts/evals/run.mjs <with|without> [runner flags]');
   process.exit(1);
 }
+// These start the plugin's real MCP server as the operator, against their own service.
+const unmocked = rest.filter((flag) =>
+  /^--(?:mocks|allow-real-servers|allow-tools)(?:=|$)/.test(flag),
+);
+if (unmocked.length) {
+  console.error(`refusing ${unmocked.join(' ')}: every eval tool call must reach a mock`);
+  process.exit(1);
+}
+// Should a real server start anyway, it reaches nothing.
+const { AGENT_LEARNINGS_TOKEN: _token, ...inherited } = process.env;
+const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
 const step = (command, args) => {
-  const { status } = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
+  const { status } = spawnSync(command, args, { cwd: root, stdio: 'inherit', env });
   if (status !== 0) process.exit(status ?? 1);
 };
 
-step(process.execPath, [
-  join(root, 'scripts/evals/tools-list.mjs'),
-  ...(arm === 'without' ? ['--strip-descriptions'] : []),
-]);
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
 const summary = join(results, `${arm}.json`);
 const meta = join(results, `${arm}.meta.json`);
-// A run that fails before writing must not leave an older summary to be paired with a new arm.
+// Before any setup step: a run that fails at any point must not leave an older summary to be
+// paired with a new arm.
 rmSync(summary, { force: true });
 rmSync(meta, { force: true });
+step(process.execPath, [
+  join(root, 'scripts/evals/tools-list.mjs'),
+  ...(arm === 'without' ? ['--strip-descriptions'] : []),
+]);
 const inputs = fingerprint(root);
 // A case below its target fails the runner, but its summary is still a result to record.
 const { status } = spawnSync(
@@ -66,7 +78,7 @@ const { status } = spawnSync(
     ...(rest.includes('--publish-report') ? [] : ['--no-publish']),
     ...rest,
   ],
-  { cwd: root, stdio: 'inherit' },
+  { cwd: root, stdio: 'inherit', env },
 );
 if (!existsSync(summary)) process.exit(status ?? 1);
 // The inputs must not change while the arm runs, or its results describe neither version.

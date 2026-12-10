@@ -42,6 +42,10 @@ const runBlock = (rows) => {
   if (!newest) return 'No run recorded yet.';
   const run = rows.filter((row) => runOf(row) === runOf(newest));
   const carried = rows.length - run.length;
+  const setup = `Run started ${newest.run_started} on commit \`${newest.commit}\`. Agent \`${newest.agent_model}\`, judge \`${newest.judge_model}\` (it plays the \`type: agent\` mocks; no case uses a model-judged grader). ${newest.harness_version.replace(/^claude /, 'Claude Code ')}. ${newest.planned} attempts per case in each arm, both arms in one session. Cost: agent ${dollars(run, 'cost_usd')} with descriptions and ${dollars(run, 'baseline_cost_usd')} without; judging ${dollars(run, 'judge_cost_usd')} and ${dollars(run, 'baseline_judge_cost_usd')}. The runner's JSON does not report what the \`type: agent\` mocks cost.`;
+  // Suite rates and a gap describe the whole suite, so only a run of every case has them.
+  if (carried)
+    return `${setup} It ran ${run.length} of the ${rows.length} cases, so it has no suite rate or gap: see each case's row below, where rows from other runs are marked. Run every case in both arms for suite rates.`;
   const arms = ['', 'baseline_'].map((prefix) => run.map((row) => counts(row, prefix)));
   const attempts = arms.map((cases) => cases.reduce((sum, entry) => sum + entry.attempts, 0));
   const passes = arms.map((cases) => cases.reduce((sum, entry) => sum + entry.passed, 0));
@@ -50,7 +54,7 @@ const runBlock = (rows) => {
   );
   const [gap, low, high] = gapRate(arms[0].map((entry, index) => [entry, arms[1][index]]));
   return [
-    `Run started ${newest.run_started} on commit \`${newest.commit}\`. Agent \`${newest.agent_model}\`, judge \`${newest.judge_model}\` (it plays the \`type: agent\` mocks; no case uses a model-judged grader). ${newest.harness_version.replace(/^claude /, 'Claude Code ')}. ${newest.planned} attempts per case in each arm, both arms in one session. Cost: agent ${dollars(run, 'cost_usd')} with descriptions and ${dollars(run, 'baseline_cost_usd')} without; judging ${dollars(run, 'judge_cost_usd')} and ${dollars(run, 'baseline_judge_cost_usd')}. The runner's JSON does not report what the \`type: agent\` mocks cost.${carried ? ` The suite rates below cover this run's ${run.length} cases; ${carried} rows in the table come from other runs and are marked.` : ''}`,
+    setup,
     '',
     '|                                 | With descriptions | Without descriptions |',
     '| ------------------------------- | ----------------- | -------------------- |',
