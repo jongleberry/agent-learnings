@@ -2,7 +2,19 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Archive grader's id and relatedId checks restored; Sonnet re-measured
+
+Commit `30acf6e`, run started 2026-12-10T22:54:58.398Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.58 with descriptions and $1.48 without; judging $0.00 in both.
+
+What changed: the edit in `287973a` that moved `archive-duplicate`'s version to 6 also deleted the grader's checks on the archived `id` and on `relatedId`, so in that entry an archive with no or the wrong `relatedId` would have passed. Both checks are back, with `id` anchored to its key. Every archive call recorded on `287973a` also meets the restored grader, so that entry's scores stand.
+
+Per case: 30 of 30 with descriptions; without, `add-source` 0 of 3, `search-default-branch` 0 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 80 [50-91] without; weighted 100 [77-95] and 88 [59-92]. Gap +20 [-6 to +39].
+
+What it showed: every miss without descriptions still names the default branch `main`: `"branch":"main"` in all three `add-source` saves and `branches` of `[null, "main"]` in all three `search-default-branch` searches (1 of 3 on `287973a`, within the noise at three attempts).
+
 ## 2026-12-10: Link pairs and archive reads graded; Sonnet re-measured
+
+Correction: this entry's `archive-duplicate` grader had lost its `id` and `relatedId` checks; see the next entry up.
 
 Commit `287973a`, run started 2026-12-10T22:47:47.141Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
 
