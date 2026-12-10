@@ -8,7 +8,7 @@ The MCP contract text: the tool descriptions, schema `.describe()` text, and arg
 
 ## Running
 
-- `pnpm build`, then `node scripts/evals/run.mjs --runs 3`: it runs both arms in one call, and `summarize.mjs --commit` records only two arms from the same call. One case: add `--case <name>`; one group: `--tag <tag>`. It needs Claude Code signed in and Node.js 26; in a sandboxed agent session the runner reports `Not logged in`, so run it outside the sandbox.
+- `pnpm build`, then `node scripts/evals/run.mjs --runs 3`: it runs both arms in one call, and `summarize.mjs --commit` records only two arms from the same call. A run holds `results/.run.lock` until its last runner exits; Ctrl+C stops the running arm first. A run refuses to start while the lock exists: if no `run.mjs` or `claude plugin eval` process is left, delete the file. One case: add `--case <name>`; one group: `--tag <tag>`. It needs Claude Code signed in and Node.js 26; in a sandboxed agent session the runner reports `Not logged in`, so run it outside the sandbox.
 - `with` is the arm under test: the real `tools/list`. `without` is the baseline: the same tool names and argument schemas with every description emptied. Do not use the runner's own no-plugin arm: without the plugin there are no tools, so it scores 0 by construction.
 - Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5` (the judge model also plays `type: agent` mocks). Override with `EVAL_AGENT_MODEL` and `EVAL_JUDGE_MODEL`; the judge must differ from the agent. Cost ceiling `EVAL_MAX_COST_USD` (default 10) for the whole comparison: the `without` arm gets what the `with` arm left.
 - Pilot a new case with `--runs 1`, and read its trace, before measuring it with 3 attempts per arm.

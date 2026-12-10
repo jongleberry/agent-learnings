@@ -35,19 +35,11 @@ const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
 
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
-// Both arms write the one mocked tools/list, so two runs in a checkout must not overlap. The lock
-// holds its owner's pid, so a lock left by a run that was killed outright (SIGKILL) is taken over,
-// not obeyed. Any other signal waits for the running arm to stop first (below).
+// Both arms write the one mocked tools/list and the same summaries, so two runs in a checkout must
+// not overlap. A lock that exists is never taken over: only the operator can tell that no runner
+// from an earlier run (even one whose wrapper was killed outright) can still write results.
 const lock = join(results, '.run.lock');
 const mine = `${process.pid}\n`;
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-};
 const holder = () => {
   try {
     return readFileSync(lock, 'utf8');
@@ -61,22 +53,15 @@ const takeLock = () => {
   writeFileSync(draft, mine);
   try {
     linkSync(draft, lock);
-    return;
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
+    console.error(
+      `${lock} names pid ${holder()?.trim() || '?'}: another eval run may be in progress. If no run.mjs or claude eval process is running, delete the file and rerun.`,
+    );
+    process.exit(1);
   } finally {
     rmSync(draft, { force: true });
   }
-  const held = holder();
-  if (held === null) return takeLock();
-  const owner = Number(held.trim());
-  if (!Number.isInteger(owner) || owner <= 0 || alive(owner)) {
-    console.error(`${lock} is held by pid ${held.trim() || '?'}: another eval run is in progress`);
-    process.exit(1);
-  }
-  // Remove it only if it still names that dead run, so a lock another run just took stays.
-  if (holder() === held) rmSync(lock, { force: true });
-  return takeLock();
 };
 takeLock();
 process.on('exit', () => {
@@ -123,6 +108,7 @@ const inputs = fingerprint(root);
 // The cost ceiling covers the whole comparison: the second arm gets what the first one left.
 let budget = Number(process.env.EVAL_MAX_COST_USD ?? '10');
 let underTest = 0;
+let incomplete = false;
 for (const arm of arms) {
   if (stopping) process.exit(130);
   if (!(budget > 0)) {
@@ -187,5 +173,11 @@ for (const arm of arms) {
   );
   budget -= spent;
   if (arm === 'with') underTest = status;
+  // A partial arm (the runner stops early, for example at the cost ceiling) cannot be recorded, so
+  // the comparison fails whatever the arm under test scored.
+  if (JSON.parse(readFileSync(summary, 'utf8')).partial) {
+    console.error(`the ${arm} arm is partial: rerun before recording`);
+    incomplete = true;
+  }
 }
-process.exit(underTest);
+process.exit(incomplete ? 2 : underTest);
