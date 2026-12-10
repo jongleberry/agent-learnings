@@ -2,6 +2,22 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Both arms in one call; branch, sweep, and pagination graders tightened; Sonnet re-measured
+
+Commit `9e355a0`, run started 2026-12-10T22:08:34.596Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.57 with descriptions and $1.50 without; judging $0.00 in both.
+
+What changed, so `search-branch`, `sweep-count-usage`, and `paginate-cursor` are not comparable with the entries below:
+
+- `run.mjs` runs both arms in one call under a shared pair id and a lock file; `summarize.mjs --commit` records only two arms with the same pair id, and `--check` refuses a case with two CSV rows. Earlier entries ran each arm in its own call, back to back.
+- `search-branch`: the file must be in `paths`, since `exactPaths` misses the learning saved for the `/src/payments/` folder, and no learning may be excluded by id.
+- `sweep-count-usage`: each usage count must sit in its own column or beside its own label, so an answer with the counts swapped fails.
+- `paginate-cursor`: the answer must list all 13 titles, not just one from the second page, and `branches: [null]`, the server's default, is accepted on both pages.
+- Every revised grader passed every recorded call and answer from the previous run, and failed the reviewers' counterexamples, before this run.
+
+Per case, every case scored as in the previous entry: 30 of 30 with descriptions; without, `add-source` 0 of 3 and `search-default-branch` 2 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 87 [59-92] without; weighted 100 [77-95] and 91 [63-93]. Gap +13 [-8 to +31].
+
+What it showed: the same misses, every one the default branch named `main` (`"branch":"main"` in all three `add-source` saves, `branches: [null, "main"]` once).
+
 ## 2026-12-10: Branch search may not narrow its results; Sonnet re-measured
 
 Commit `1de2d5d`, run started 2026-12-10T21:44:31.036Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
