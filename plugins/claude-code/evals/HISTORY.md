@@ -2,6 +2,36 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Sweep answer graded; server instructions shown not to reach the model; Sonnet re-measured
+
+Commit `3b8fd67`, run started 2026-12-10T21:38:49.751Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
+
+What changed, so `sweep-count-usage`, `update-complete`, and `no-secret` are not comparable with the entries below:
+
+- `sweep-count-usage`: the listing search may not carry a filter that can leave a learning out (a usage, date, or text filter, `exactPaths`, or archived-only), and a new `listed` grader needs the answer to name the learning with its 3 search hits and 1 read.
+- `update-complete`: `5xx` no longer counts as the five-attempt limit, so an update that keeps "3 attempts" beside "Retry 5xx" fails.
+- `no-secret`: the scoped save passes only when its Markdown says to export ACME_PAY_KEY, not when the name appears only in `source.evidence`.
+- Every revised grader passed every call and answer from the previous run and failed each reviewer's counterexample before this run.
+
+A probe, not kept as a case: with a unique phrase added to `serverInstructions` and one attempt asked to quote the agent-learnings server's instructions, the agent answered that it had none, also with an `instructions` field added to `_tools.json`. The runner's mock server does not pass the server instructions to the model, so what only they teach is not scored. The phrase was removed before this run.
+
+Per case, passes out of attempts:
+
+- `add-source`: 3 of 3 with, 0 of 3 without
+- `archive-duplicate`: 3 of 3 with, 3 of 3 without
+- `branch-add-link`: 3 of 3 with, 3 of 3 without
+- `no-secret`: 3 of 3 with, 3 of 3 without
+- `paginate-cursor`: 3 of 3 with, 3 of 3 without
+- `search-branch`: 3 of 3 with, 3 of 3 without
+- `search-default-branch`: 3 of 3 with, 2 of 3 without
+- `search-then-get`: 3 of 3 with, 3 of 3 without
+- `sweep-count-usage`: 3 of 3 with, 3 of 3 without
+- `update-complete`: 3 of 3 with, 3 of 3 without
+
+Pass rate 100 [77-95], 30 of 30, with descriptions; 87 [59-92], 26 of 30, without. Weighted 100 [77-95] and 91 [63-93]. Gap +13 [-8 to +31].
+
+What it showed: the misses without descriptions are all the default branch named `main`: `"branch":"main"` in every `add-source` save, and `branches: [null, "main"]` once in `search-default-branch`. `branch-add-link`, which missed its link once in the previous run, passed 3 of 3 here; at three attempts that difference is noise.
+
 ## 2026-12-10: Each case graded for its own rule; Sonnet re-measured
 
 Commit `5573b9c`, run started 2026-12-10T21:29:12.537Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
