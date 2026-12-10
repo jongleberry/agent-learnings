@@ -58,14 +58,14 @@ The table is one run on one model. Every measured run, including the Sonnet and 
 
 - Three attempts per arm cannot tell a case that always passes from one that passes half the time: 3 of 3 has the interval [44-100]. Only a gap of 3 of 3 against 0 of 3 is clear at this size.
 - A ceiling case passes in both arms on Sonnet. It shows the descriptions fire and do no harm, not that Sonnet needs them: Sonnet gets most rules from the argument names and types alone. Haiku, last measured with earlier graders (see [HISTORY.md](HISTORY.md)), failed `update-complete` and `search-branch` without descriptions.
-- `no-secret` is the only critical case, and a ceiling case: every attempt in both arms kept the key out of every call. That rule lives only in the server instructions, which this suite is not known to show the model (below), so the case measures the model's own care with secrets, not the descriptions.
+- `no-secret` is the only critical case, and a ceiling case: every attempt in both arms kept the key out of every call. That rule lives only in the server instructions, which the eval runner does not show the model (below), so the case measures the model's own care with secrets, not the instructions or the descriptions.
 - `search-default-branch` is a guard: it checks that the branch rule does not push agents to name branches on the default branch. It may pass without descriptions.
 - The baseline arm keeps the tool names and argument schemas and empties every description. It does not measure an agent with no tools.
 
 ## What the suite does not measure
 
 - When an agent should search, save, or promote learnings. That is the `agent-journaling` plugin's policy; every prompt here names the task.
-- The server instructions (`serverInstructions` in `client/mcp.mts`). The mock server answers `tools/list` from the generated `_tools.json`, and nothing confirmed that the instructions reach the model, so whatever they alone teach is not known to be scored.
+- The server instructions (`serverInstructions` in `client/mcp.mts`). The runner's mock server answers `tools/list` from the generated `_tools.json` and does not pass the instructions on: a one-attempt probe that put a unique phrase in them got "no server instructions" back, also with an `instructions` field added to `_tools.json` (HISTORY.md, 2026-12-10). Whatever only the instructions teach, such as keeping secrets out of every call, is not scored. Claude Code does show them to an agent connected to the real server.
 - The server itself: every tool answer is a mock, so ranking, validation, and errors are not exercised. The unit tests cover those.
 - Codex, or any model or harness other than the ones named above.
 

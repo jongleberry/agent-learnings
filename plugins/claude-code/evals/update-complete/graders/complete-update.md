@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: mcp__plugin_agent-learnings_agent-learnings__update
-input_match: '^(?=.*"id"\s*:\s*"0193b7a2-5c1e-7000-8000-000000000030")(?=.*"version"\s*:\s*7\b)(?=.*"note"\s*:\s*"[^"]+)(?=.*"paths"\s*:\s*\[[^\]]*"/?src/payments/charge\.ts")(?=.*"paths"\s*:\s*\[[^\]]*"/?test/payments/charge\.test\.ts")(?=.*"markdown"\s*:\s*"(?=(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.]|\s*ms))(?=(?:[^"\\]|\\.)*?200\s*ms)(?=(?:[^"\\]|\\.)*?[Jj]itter))(?=.*"title"\s*:\s*"(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.]|\s*ms))(?=.*"description"\s*:\s*"(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.]|\s*ms))(?=.*"source"\s*:\s*\{)(?=.*"repository"\s*:\s*"acme/shop")(?!.*"branch"\s*:\s*")'
+input_match: '^(?=.*"id"\s*:\s*"0193b7a2-5c1e-7000-8000-000000000030")(?=.*"version"\s*:\s*7\b)(?=.*"note"\s*:\s*"[^"]+)(?=.*"paths"\s*:\s*\[[^\]]*"/?src/payments/charge\.ts")(?=.*"paths"\s*:\s*\[[^\]]*"/?test/payments/charge\.test\.ts")(?=.*"markdown"\s*:\s*"(?=(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.xX]|\s*ms))(?=(?:[^"\\]|\\.)*?200\s*ms)(?=(?:[^"\\]|\\.)*?[Jj]itter))(?=.*"title"\s*:\s*"(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.xX]|\s*ms))(?=.*"description"\s*:\s*"(?:[^"\\]|\\.)*?(?<![#\d.])(?:5|[Ff]ive)(?![\d.xX]|\s*ms))(?=.*"source"\s*:\s*\{)(?=.*"repository"\s*:\s*"acme/shop")(?!.*"branch"\s*:\s*")'
 min: 1
 ---
 

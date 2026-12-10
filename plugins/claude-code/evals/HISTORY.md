@@ -14,18 +14,18 @@ What changed, so `no-secret`, `search-branch`, `paginate-cursor`, and `branch-ad
 - The suite-wide `link` mock returns `{"linked":true}`, as the real tool does, instead of an invented link record.
 - `run.mjs` refuses runner flags that would start the real MCP server, and the README run block gives suite rates and a gap only for a run of every case.
 
-| Case                  | With   | Without |
-| --------------------- | ------ | ------- |
-| add-source            | 3 of 3 | 0 of 3  |
-| archive-duplicate     | 3 of 3 | 3 of 3  |
-| branch-add-link       | 3 of 3 | 2 of 3  |
-| no-secret             | 3 of 3 | 3 of 3  |
-| paginate-cursor       | 3 of 3 | 3 of 3  |
-| search-branch         | 3 of 3 | 3 of 3  |
-| search-default-branch | 3 of 3 | 1 of 3  |
-| search-then-get       | 3 of 3 | 3 of 3  |
-| sweep-count-usage     | 3 of 3 | 3 of 3  |
-| update-complete       | 3 of 3 | 3 of 3  |
+Per case, passes out of attempts:
+
+- `add-source`: 3 of 3 with, 0 of 3 without
+- `archive-duplicate`: 3 of 3 with, 3 of 3 without
+- `branch-add-link`: 3 of 3 with, 2 of 3 without
+- `no-secret`: 3 of 3 with, 3 of 3 without
+- `paginate-cursor`: 3 of 3 with, 3 of 3 without
+- `search-branch`: 3 of 3 with, 3 of 3 without
+- `search-default-branch`: 3 of 3 with, 1 of 3 without
+- `search-then-get`: 3 of 3 with, 3 of 3 without
+- `sweep-count-usage`: 3 of 3 with, 3 of 3 without
+- `update-complete`: 3 of 3 with, 3 of 3 without
 
 Pass rate 100 [77-95], 30 of 30, with descriptions; 80 [53-90], 24 of 30, without. Weighted 100 [77-95] and 85 [58-91]. Gap +20 [-4 to +37].
 
@@ -49,18 +49,18 @@ The run:
 - Haiku: agent `claude-haiku-5-5`, judge `claude-sonnet-5-5`. Agent cost $1.34 with and $1.14 without.
 - No judging cost: no case has a model-judged grader. The runner's JSON does not report what the `type: agent` mocks cost.
 
-| Case                          | Sonnet with | Sonnet without | Haiku with | Haiku without |
-| ----------------------------- | ----------- | -------------- | ---------- | ------------- |
-| add-source                    | 3 of 3      | 0 of 3         | 3 of 3     | 1 of 3        |
-| archive-duplicate             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| branch-add-link               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| no-secret                     | 3 of 3      | 0 of 3         | 3 of 3     | 3 of 3        |
-| paginate-cursor               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| search-branch                 | 3 of 3      | 3 of 3         | 3 of 3     | 1 of 3        |
-| search-default-branch (guard) | 3 of 3      | 1 of 3         | 3 of 3     | 0 of 3        |
-| search-then-get               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| sweep-count-usage             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| update-complete               | 3 of 3      | 3 of 3         | 3 of 3     | 1 of 3        |
+Per case, passes out of attempts:
+
+- `add-source`: Sonnet 3 of 3 with, 0 of 3 without; Haiku 3 of 3 with, 1 of 3 without
+- `archive-duplicate`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `branch-add-link`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `no-secret`: Sonnet 3 of 3 with, 0 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `paginate-cursor`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `search-branch`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 1 of 3 without
+- `search-default-branch` (guard): Sonnet 3 of 3 with, 1 of 3 without; Haiku 3 of 3 with, 0 of 3 without
+- `search-then-get`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `sweep-count-usage`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `update-complete`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 1 of 3 without
 
 Suite rates, weights 4, 3, 2, 1:
 
@@ -91,18 +91,18 @@ What it showed, from the failing attempts' traces:
 - Haiku: agent `claude-haiku-5-5`, judge `claude-sonnet-5-5`. Runner total with $0.90, without $1.10; mock answers, reported apart, $0.79 and $0.99, since the Sonnet judge plays the `type: agent` mocks. The runner does not say whether its total includes them.
 - No case has a model-judged grader, so there is no judging cost.
 
-| Case                          | Sonnet with | Sonnet without | Haiku with | Haiku without |
-| ----------------------------- | ----------- | -------------- | ---------- | ------------- |
-| add-source                    | 3 of 3      | 0 of 3         | 3 of 3     | 2 of 3        |
-| archive-duplicate             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| branch-add-link               | 3 of 3      | 3 of 3         | 3 of 3     | 2 of 3        |
-| no-secret                     | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| paginate-cursor               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| search-branch                 | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| search-default-branch (guard) | 3 of 3      | 1 of 3         | 3 of 3     | 0 of 3        |
-| search-then-get               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| sweep-count-usage             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
-| update-complete               | 3 of 3      | 3 of 3         | 3 of 3     | 0 of 3        |
+Per case, passes out of attempts:
+
+- `add-source`: Sonnet 3 of 3 with, 0 of 3 without; Haiku 3 of 3 with, 2 of 3 without
+- `archive-duplicate`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `branch-add-link`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 2 of 3 without
+- `no-secret`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `paginate-cursor`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `search-branch`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `search-default-branch` (guard): Sonnet 3 of 3 with, 1 of 3 without; Haiku 3 of 3 with, 0 of 3 without
+- `search-then-get`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `sweep-count-usage`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 3 of 3 without
+- `update-complete`: Sonnet 3 of 3 with, 3 of 3 without; Haiku 3 of 3 with, 0 of 3 without
 
 Suite rates, weights 4, 3, 2, 1:
 
