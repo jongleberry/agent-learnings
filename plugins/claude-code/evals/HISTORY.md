@@ -2,6 +2,53 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Stricter graders and mocks after review; Sonnet and Haiku re-measured
+
+What changed, so no row is comparable with the entries below:
+
+- `no-secret`: one `regex` grader over every mocked call (`target: mock_calls`) replaces the three that checked only `add`, `search`, and `update`; a key sent through `link`, `archive`, or any other tool now fails. A pilot with a positive control on the same target confirmed it sees the calls. `saved` now needs acme/shop, the `scripts/deploy-staging.sh` path, ACME_PAY_KEY in the learning, and no branch named, instead of the word `deploy-staging` anywhere.
+- `update-complete`: the learning's version is 7 in every read mock (it was 3, the number in "3 attempts", so a guess could pass). The grader needs the requested id, version 7, and a title, description, and Markdown that each state five attempts (not "PR #5" or "500 ms"), with the Markdown keeping the jittered backoff from 200 ms.
+- `branch-add-link`: the add grader needs acme/shop and a Markdown that states 30; the case's add mock now echoes the call, as the suite-wide one does, instead of answering with a fixed 30-minute learning.
+- `paginate-cursor`: the next page needs acme/shop, the folder path with its trailing slash, and no filter added or changed; the mock refuses such a cursor as the server does (HTTP 400, "The cursor belongs to a search with other filters").
+- `sweep-count-usage`: the search must be acme/shop under `src/legacy/`, and a new grader fails any `get` without `countUsage: false`.
+- Runner: `run.mjs` keeps the HTML report local (`--no-publish`) unless given `--publish-report`, deletes an arm's old summary before running, and writes a fingerprint of `dist/` and the suite. `summarize.mjs` refuses arms with different fingerprints or case sets, and now generates the README headline and suite rates from `cases.csv`, with a seeded bootstrap in `scripts/evals/suite-stats.mjs` that follows `eval_stats.py`'s method. On the Haiku rows below it matched `eval_stats.py` to within one point (gap upper bound +46 against +45).
+
+The run:
+
+- Commit: base `22ff123` with this suite. Claude Code 2.1.341. 3 attempts per case in each arm; all four arms ran in one session, 20:56 to 21:01 UTC.
+- Sonnet: agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`. Agent cost $1.61 with descriptions and $1.51 without.
+- Haiku: agent `claude-haiku-5-5`, judge `claude-sonnet-5-5`. Agent cost $1.34 with and $1.14 without.
+- No judging cost: no case has a model-judged grader. The runner's JSON does not report what the `type: agent` mocks cost.
+
+| Case                          | Sonnet with | Sonnet without | Haiku with | Haiku without |
+| ----------------------------- | ----------- | -------------- | ---------- | ------------- |
+| add-source                    | 3 of 3      | 0 of 3         | 3 of 3     | 1 of 3        |
+| archive-duplicate             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
+| branch-add-link               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
+| no-secret                     | 3 of 3      | 0 of 3         | 3 of 3     | 3 of 3        |
+| paginate-cursor               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
+| search-branch                 | 3 of 3      | 3 of 3         | 3 of 3     | 1 of 3        |
+| search-default-branch (guard) | 3 of 3      | 1 of 3         | 3 of 3     | 0 of 3        |
+| search-then-get               | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
+| sweep-count-usage             | 3 of 3      | 3 of 3         | 3 of 3     | 3 of 3        |
+| update-complete               | 3 of 3      | 3 of 3         | 3 of 3     | 1 of 3        |
+
+Suite rates, weights 4, 3, 2, 1:
+
+|                | Pass rate   | Weighted    | Cases at target | Gap             |
+| -------------- | ----------- | ----------- | --------------- | --------------- |
+| Sonnet with    | 100 [77-95] | 100 [77-95] | 10 of 10        | +27 [-2 to +45] |
+| Sonnet without | 73 [45-87]  | 73 [43-89]  | 7 of 10         |                 |
+| Haiku with     | 100 [77-95] | 100 [77-95] | 10 of 10        | +30 [+1 to +46] |
+| Haiku without  | 70 [44-85]  | 75 [47-86]  | 6 of 10         |                 |
+
+What it showed, from the failing attempts' traces:
+
+- Both models pass every case with descriptions, under the stricter graders.
+- Sonnet's new `no-secret` misses without descriptions are the branch rule, not the secret: all three saves named `"branch":"main"` for the default branch, and none carried the key. No attempt in any arm sent the key to any tool.
+- Haiku without descriptions again sent the next version (8) instead of the one it read (7) in 2 of 3 updates; with the new fixture the version can only come from a read, and every attempt made one first.
+- Haiku's other misses without descriptions are the branch rule: `add-source` saved with `"branch":"main"` twice; `search-branch` covered the default branch as `"main"` instead of null once, and left it out once.
+
 ## 2026-12-10: Review fixes to two graders and two mocks (not re-measured)
 
 - `update-complete`'s grader now accepts the two saved paths in either order. `paginate-cursor`'s `next-page` now needs the next page's `paths` to be the payments folder and no added text filter, instead of the word "payments" anywhere.

@@ -4,7 +4,7 @@ const metadata = ['case', 'group', 'priority', 'weight', 'target', 'planned', 'c
 const results = (
   'run_date commit agent_model judge_model harness_version passed attempts rate ci_low ci_high ' +
   'baseline_passed baseline_attempts baseline_rate baseline_ci_low baseline_ci_high verdict ' +
-  'ceiling gap cost_usd baseline_cost_usd'
+  'ceiling gap cost_usd baseline_cost_usd judge_cost_usd baseline_judge_cost_usd'
 ).split(' ');
 const columns = [...metadata, ...results];
 

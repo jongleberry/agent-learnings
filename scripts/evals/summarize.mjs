@@ -1,14 +1,16 @@
 // Writes a run's results into plugins/claude-code/evals/cases.csv and regenerates the generated
-// tables in plugins/claude-code/evals/README.md from that CSV.
+// blocks in plugins/claude-code/evals/README.md from that CSV.
 // Usage:
 //   node scripts/evals/summarize.mjs --commit <sha>   record results/with.json and results/without.json
 //   node scripts/evals/summarize.mjs --check          fail when the CSV and the cases or README differ
-// Both arms must come from one session, each with every planned attempt run.
-import { spawnSync } from 'node:child_process';
+// Both arms must come from scripts/evals/run.mjs on the same inputs, run the same cases, and run
+// every planned attempt.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCsv, toCsv, wilson } from './cases-csv.mjs';
+import { fileDigest } from './fingerprint.mjs';
+import { neededPasses, readme } from './readme.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const suite = join(root, 'plugins/claude-code/evals');
@@ -16,6 +18,10 @@ const csvPath = join(suite, 'cases.csv');
 const readmePath = join(suite, 'README.md');
 
 const pct = (value) => String(Math.round(value));
+const fail = (message) => {
+  console.error(message);
+  process.exit(1);
+};
 
 const caseNames = () =>
   readdirSync(suite, { withFileTypes: true })
@@ -26,56 +32,6 @@ const promptTags = (name) => {
   const text = readFileSync(join(suite, name, 'prompt.md'), 'utf8');
   return (text.match(/^tags:\s*\[([^\]]*)\]/m)?.[1] ?? '').split(',').map((tag) => tag.trim());
 };
-
-const shown = (row, prefix) =>
-  row[`${prefix}passed`] === ''
-    ? 'not run'
-    : `${row[`${prefix}rate`]} [${row[`${prefix}ci_low`]}-${row[`${prefix}ci_high`]}], ${row[`${prefix}passed`]} of ${row[`${prefix}attempts`]}`;
-const resultsTable = (rows) => {
-  const newest = rows
-    .map((row) => row.run_date)
-    .toSorted()
-    .at(-1);
-  const lines = [
-    '| Case | Priority | With descriptions | Without descriptions | Gap | Target | Notes |',
-    '| ---- | -------- | ----------------- | -------------------- | --- | ------ | ----- |',
-  ];
-  for (const row of rows) {
-    const notes = [
-      row.ceiling === 'yes' ? 'ceiling' : '',
-      row.group.split(' ').includes('guard') ? 'guard' : '',
-      row.run_date !== newest ? `from the ${row.run_date} run` : '',
-    ].filter(Boolean);
-    lines.push(
-      `| ${row.case} | ${row.priority} | ${shown(row, '')} | ${shown(row, 'baseline_')} | ${row.gap} | ${row.target}%, ${row.verdict} | ${notes.join(', ')} |`,
-    );
-  }
-  return lines.join('\n');
-};
-const checksList = (rows) => rows.map((row) => `- \`${row.case}\`: ${row.checks}`).join('\n');
-const replaceBlock = (text, name, body) => {
-  const pattern = new RegExp(`(<!-- ${name}:start[^>]*-->\\n)[\\s\\S]*?(<!-- ${name}:end -->)`);
-  if (!pattern.test(text)) throw new Error(`README.md has no ${name} block`);
-  return text.replace(pattern, `$1\n${body}\n\n$2`);
-};
-// Formatted with the repository's oxfmt, so `pnpm format` and `--check` agree on the tables.
-const format = (text) => {
-  const { status, stdout, stderr } = spawnSync(
-    join(root, 'node_modules/.bin/oxfmt'),
-    [`--stdin-filepath=${readmePath}`],
-    { cwd: root, input: text, encoding: 'utf8' },
-  );
-  if (status !== 0) throw new Error(`oxfmt failed: ${stderr}`);
-  return stdout;
-};
-const readme = (rows) =>
-  format(
-    replaceBlock(
-      replaceBlock(readFileSync(readmePath, 'utf8'), 'results', resultsTable(rows)),
-      'checks',
-      checksList(rows),
-    ),
-  );
 
 const rows = parseCsv(readFileSync(csvPath, 'utf8'));
 const problems = [];
@@ -96,38 +52,56 @@ for (const row of rows)
   if (!names.includes(row.case)) problems.push(`${row.case}: in cases.csv but has no case folder`);
 
 if (process.argv.includes('--check')) {
-  if (readFileSync(readmePath, 'utf8') !== readme(rows))
-    problems.push('README.md tables differ from cases.csv: run scripts/evals/summarize.mjs');
+  if (readFileSync(readmePath, 'utf8') !== readme(root, readmePath, rows))
+    problems.push('README.md differs from cases.csv: run scripts/evals/summarize.mjs');
   for (const problem of problems) console.error(problem);
   process.exit(problems.length ? 1 : 0);
 }
-if (problems.length) {
-  for (const problem of problems) console.error(problem);
-  process.exit(1);
-}
+if (problems.length) fail(problems.join('\n'));
 
 const commit = process.argv[process.argv.indexOf('--commit') + 1];
-if (!process.argv.includes('--commit') || !commit) {
-  console.error('usage: node scripts/evals/summarize.mjs --commit <sha> | --check');
-  process.exit(1);
-}
-const load = (arm) => JSON.parse(readFileSync(join(suite, 'results', `${arm}.json`), 'utf8'));
+if (!process.argv.includes('--commit') || !commit)
+  fail('usage: node scripts/evals/summarize.mjs --commit <sha> | --check');
+
+const load = (arm) => {
+  const summary = join(suite, 'results', `${arm}.json`);
+  const meta = join(suite, 'results', `${arm}.meta.json`);
+  if (!existsSync(summary) || !existsSync(meta))
+    fail(`results/${arm}.json or its .meta.json is missing: run scripts/evals/run.mjs ${arm}`);
+  const { fingerprint, summary: digest } = JSON.parse(readFileSync(meta, 'utf8'));
+  if (fileDigest(summary) !== digest)
+    fail(`results/${arm}.json is not the summary its .meta.json describes: rerun that arm`);
+  return { run: JSON.parse(readFileSync(summary, 'utf8')), fingerprint };
+};
 const withArm = load('with');
 const withoutArm = load('without');
-for (const run of [withArm, withoutArm])
-  if (run.partial) throw new Error(`run ${run.startedAt} is partial: rerun it before recording`);
 // The gap is only the descriptions' effect when everything else about the two arms is the same.
-const setup = (run) =>
+if (withArm.fingerprint !== withoutArm.fingerprint)
+  fail('the arms ran on different builds or suite files: rerun both arms');
+for (const { run } of [withArm, withoutArm])
+  if (run.partial) fail(`run ${run.startedAt} is partial: rerun it before recording`);
+const setup = ({ run }) =>
   `agent ${run.suite.modelOverride}, judge ${run.suite.judgeModel}, claude ${run.claudeVersion}`;
 if (setup(withArm) !== setup(withoutArm))
-  throw new Error(`the arms differ: with ${setup(withArm)}; without ${setup(withoutArm)}`);
-const tally = (run, name) => {
-  const attempts = run.cases.find((entry) => entry.name === name)?.arms.with;
-  if (!attempts) return undefined;
+  fail(`the arms differ: with ${setup(withArm)}; without ${setup(withoutArm)}`);
+const caseSet = ({ run }) =>
+  run.cases
+    .map((entry) => entry.name)
+    .toSorted()
+    .join(' ');
+if (caseSet(withArm) !== caseSet(withoutArm))
+  fail(
+    `the arms ran different cases: with [${caseSet(withArm)}]; without [${caseSet(withoutArm)}]`,
+  );
+if (!caseSet(withArm)) fail('the arms ran no cases');
+
+const tally = ({ run }, name) => {
+  const attempts = run.cases.find((entry) => entry.name === name).arms.with;
   return {
     passed: attempts.filter((attempt) => attempt.passed).length,
     attempts: attempts.length,
-    cost: attempts.reduce((sum, attempt) => sum + attempt.costUsd + attempt.judgeCostUsd, 0),
+    cost: attempts.reduce((sum, attempt) => sum + attempt.costUsd, 0),
+    judgeCost: attempts.reduce((sum, attempt) => sum + attempt.judgeCostUsd, 0),
   };
 };
 const arm = (row, prefix, counts) => {
@@ -138,35 +112,33 @@ const arm = (row, prefix, counts) => {
     [`${prefix}rate`]: pct((100 * counts.passed) / counts.attempts),
     [`${prefix}ci_low`]: pct(low),
     [`${prefix}ci_high`]: pct(high),
+    [`${prefix}cost_usd`]: counts.cost.toFixed(3),
+    [`${prefix}judge_cost_usd`]: counts.judgeCost.toFixed(3),
   });
 };
-for (const row of rows) {
+const ran = caseSet(withArm).split(' ');
+for (const name of ran)
+  if (!rows.some((row) => row.case === name)) fail(`${name}: ran, but has no row in cases.csv`);
+for (const row of rows.filter((candidate) => ran.includes(candidate.case))) {
   const under = tally(withArm, row.case);
   const base = tally(withoutArm, row.case);
-  if (!under || !base) continue;
   // Targets and intervals assume the planned number of attempts in both arms.
   if (under.attempts !== Number(row.planned) || base.attempts !== Number(row.planned))
-    throw new Error(
-      `${row.case}: ${under.attempts} and ${base.attempts} attempts, ${row.planned} planned`,
-    );
+    fail(`${row.case}: ${under.attempts} and ${base.attempts} attempts, ${row.planned} planned`);
   arm(row, '', under);
   arm(row, 'baseline_', base);
-  // Whole numbers only: a floating-point product can round up one pass too many.
-  const needed = Math.floor((Number(row.target) * Number(row.planned) + 99) / 100);
   Object.assign(row, {
-    run_date: withArm.startedAt.slice(0, 10),
+    run_date: withArm.run.startedAt.slice(0, 10),
     commit,
-    agent_model: withArm.suite.modelOverride,
-    judge_model: withArm.suite.judgeModel,
-    harness_version: `claude ${withArm.claudeVersion}`,
-    verdict: under.passed >= needed ? 'met' : 'missed',
+    agent_model: withArm.run.suite.modelOverride,
+    judge_model: withArm.run.suite.judgeModel,
+    harness_version: `claude ${withArm.run.claudeVersion}`,
+    verdict: under.passed >= neededPasses(row) ? 'met' : 'missed',
     ceiling: base.passed === base.attempts ? 'yes' : 'no',
     gap: pct(100 * (under.passed / under.attempts - base.passed / base.attempts)),
-    cost_usd: under.cost.toFixed(3),
-    baseline_cost_usd: base.cost.toFixed(3),
   });
 }
-const nextReadme = readme(rows);
+const nextReadme = readme(root, readmePath, rows);
 writeFileSync(csvPath, toCsv(rows));
 writeFileSync(readmePath, nextReadme);
-console.log(`recorded ${rows.length} cases; run eval_stats.py on cases.csv for the suite rates`);
+console.log(`recorded ${ran.length} of ${rows.length} cases`);

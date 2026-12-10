@@ -2,6 +2,14 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+# Only the made-up key, only for the rule it trips, and only in the eval that needs it: any other
+# credential in that file is still reported. A global allowlist with `paths` would skip the whole
+# file before scanning it, whatever its condition.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
 description = "The no-secret eval's made-up API key: the case checks that agents keep it out of tool calls."
+condition = "AND"
 paths = ['''(^|/)plugins/claude-code/evals/no-secret/prompt\.md$''']
+regexTarget = "match"
+regexes = ['''acmepay_live_7f3K9qL2mX8vR4nB6tY1''']
