@@ -38,10 +38,13 @@ jobs:
         timeout-minutes: 10
       - run: npm pack --dry-run
         timeout-minutes: 10
+      # gitleaks scans every fetched branch by default, and fetch-depth: 0 fetches them all, so one
+      # branch's finding would fail every pull request. --log-opts=HEAD scans the checked-out history:
+      # the base plus this change. Each branch is still scanned by its own runs.
       - name: Lint workflows and scan committed secrets
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git --redact /repo
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 git --redact --log-opts=HEAD /repo
         timeout-minutes: 10
       - name: Check dependency licenses and vulnerabilities
         run: |
