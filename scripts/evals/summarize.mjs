@@ -28,11 +28,12 @@ const caseNames = () =>
     .filter((entry) => entry.isDirectory() && existsSync(join(suite, entry.name, 'prompt.md')))
     .map((entry) => entry.name)
     .toSorted();
+const unquote = (tag) => tag.trim().replace(/^(["'])(.*)\1$/, '$2');
+
 /** The frontmatter `tags` of a case, written as a flow list (`[a, b]`) or a block list (`- a`). */
 const promptTags = (name) => {
   const text = readFileSync(join(suite, name, 'prompt.md'), 'utf8');
   const frontmatter = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
-  const unquote = (tag) => tag.trim().replace(/^(["'])(.*)\1$/, '$2');
   const flow = frontmatter.match(/^tags:\s*\[([^\]]*)\]\s*$/m);
   if (flow) return flow[1].split(',').map(unquote).filter(Boolean);
   const block = frontmatter.match(/^tags:\s*\n((?:[ \t]*-[^\n]*(?:\n|$))+)/m);

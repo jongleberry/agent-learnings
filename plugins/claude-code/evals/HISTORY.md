@@ -2,6 +2,35 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Each case graded for its own rule; Sonnet re-measured
+
+Commit `5573b9c`, run started 2026-12-10T21:29:12.537Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
+
+What changed, so `no-secret`, `search-branch`, `paginate-cursor`, and `branch-add-link` are not comparable with the entries below:
+
+- `no-secret`: the prompt no longer asks for the default branch, and the save grader no longer checks the branch. The secret check over every mocked call is the verdict; the scoped save is its positive control. In the previous run all three baseline failures were the branch, not the key.
+- `search-branch`: the search must name acme/shop and `src/payments/charge.ts`, and `branches` must be exactly `[null, "fix/charge-retry"]`; `"*"` no longer passes.
+- `paginate-cursor`: the mock issues the page-two cursor only for the intended first search; a first search with other filters gets a different cursor, and the page-two cursor sent with other filters gets the server's error.
+- The suite-wide `link` mock returns `{"linked":true}`, as the real tool does, instead of an invented link record.
+- `run.mjs` refuses runner flags that would start the real MCP server, and the README run block gives suite rates and a gap only for a run of every case.
+
+| Case                  | With   | Without |
+| --------------------- | ------ | ------- |
+| add-source            | 3 of 3 | 0 of 3  |
+| archive-duplicate     | 3 of 3 | 3 of 3  |
+| branch-add-link       | 3 of 3 | 2 of 3  |
+| no-secret             | 3 of 3 | 3 of 3  |
+| paginate-cursor       | 3 of 3 | 3 of 3  |
+| search-branch         | 3 of 3 | 3 of 3  |
+| search-default-branch | 3 of 3 | 1 of 3  |
+| search-then-get       | 3 of 3 | 3 of 3  |
+| sweep-count-usage     | 3 of 3 | 3 of 3  |
+| update-complete       | 3 of 3 | 3 of 3  |
+
+Pass rate 100 [77-95], 30 of 30, with descriptions; 80 [53-90], 24 of 30, without. Weighted 100 [77-95] and 85 [58-91]. Gap +20 [-4 to +37].
+
+What it showed: with the branch taken out, `no-secret` passes in both arms, so the earlier critical-case gap was the branch rule. The failures without descriptions: `add-source` names `main` as the branch every time; `search-default-branch` adds a branch filter twice; one `branch-add-link` attempt added the branch learning but did not link it, leaving the link as a step for after the merge. `search-branch` and `paginate-cursor` still pass in both arms under the stricter graders.
+
 ## 2026-12-10: Stricter graders and mocks after review; Sonnet and Haiku re-measured
 
 What changed, so no row is comparable with the entries below:
