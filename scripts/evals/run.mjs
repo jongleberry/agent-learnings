@@ -10,7 +10,15 @@
 // The HTML report stays local: pass --publish-report to also publish it privately to claude.ai.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileDigest, fingerprint } from './fingerprint.mjs';
@@ -35,19 +43,40 @@ const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
 
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
-// Both arms write the one mocked tools/list, so two runs in a checkout must not overlap.
+// Both arms write the one mocked tools/list, so two runs in a checkout must not overlap. The lock
+// holds its owner's pid, so a lock left by a run that was killed is taken over, not obeyed.
 const lock = join(results, '.run.lock');
-let lockFd;
-try {
-  lockFd = openSync(lock, 'wx');
-} catch {
-  console.error(`${lock} exists: another eval run is in progress here (delete it if none is)`);
-  process.exit(1);
-}
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+};
+const takeLock = () => {
+  try {
+    const fd = openSync(lock, 'wx');
+    writeFileSync(fd, `${process.pid}\n`);
+    return fd;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const owner = Number(readFileSync(lock, 'utf8').trim());
+    if (owner && alive(owner)) {
+      console.error(`another eval run (pid ${owner}) is in progress in this checkout`);
+      process.exit(1);
+    }
+    rmSync(lock, { force: true });
+    return takeLock();
+  }
+};
+const lockFd = takeLock();
 process.on('exit', () => {
   closeSync(lockFd);
   rmSync(lock, { force: true });
 });
+// Ctrl+C would otherwise end the process without the exit handler above.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
 
 const arms = ['with', 'without'];
 const paths = (arm) => ({
@@ -60,8 +89,14 @@ for (const arm of arms) for (const path of Object.values(paths(arm))) rmSync(pat
 
 const pair = randomUUID();
 const inputs = fingerprint(root);
+// The cost ceiling covers the whole comparison: the second arm gets what the first one left.
+let budget = Number(process.env.EVAL_MAX_COST_USD ?? '10');
 let underTest = 0;
 for (const arm of arms) {
+  if (!(budget > 0)) {
+    console.error(`EVAL_MAX_COST_USD is spent before the ${arm} arm: raise it and rerun`);
+    process.exit(1);
+  }
   const { summary, meta } = paths(arm);
   const tools = spawnSync(
     process.execPath,
@@ -92,7 +127,7 @@ for (const arm of arms) {
       '--ablation',
       'none',
       '--max-cost-usd',
-      process.env.EVAL_MAX_COST_USD ?? '10',
+      budget.toFixed(2),
       '--trust-plugin',
       // The baseline has no target, so its failing cases do not fail the command.
       ...(arm === 'without' ? ['--threshold', '0'] : []),
@@ -116,6 +151,13 @@ for (const arm of arms) {
     meta,
     `${JSON.stringify({ fingerprint: inputs, pair, summary: fileDigest(summary) })}\n`,
   );
+  const spent = JSON.parse(readFileSync(summary, 'utf8')).cases.reduce(
+    (sum, entry) =>
+      sum +
+      entry.arms.with.reduce((total, attempt) => total + attempt.costUsd + attempt.judgeCostUsd, 0),
+    0,
+  );
+  budget -= spent;
   if (arm === 'with') underTest = status ?? 1;
 }
 process.exit(underTest);
