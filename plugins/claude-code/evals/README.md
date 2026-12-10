@@ -73,11 +73,10 @@ The table is one run on one model. Every measured run, including the Sonnet and 
 
 ```sh
 pnpm build
-node scripts/evals/run.mjs with --runs 3
-node scripts/evals/run.mjs without --runs 3
+node scripts/evals/run.mjs --runs 3
 node scripts/evals/summarize.mjs --commit <sha>
 ```
 
-It needs Node.js 26 and a signed-in Claude Code. A run of both arms costs about $3.20 on Sonnet and $2 on Haiku; with `-j 6` each arm took about a minute. Raw results land in `plugins/claude-code/evals/results/` (git-ignored); `tracePath` in `results/<arm>.json` names each attempt's trace, in a kept temporary directory under `/tmp/claude-eval-*` that stays until you delete it.
+It needs Node.js 26 and a signed-in Claude Code. `run.mjs` runs both arms, with descriptions and then without, as one comparison; the recorder takes only two arms from the same call. A run costs about $3.20 on Sonnet and $2 on Haiku; with `-j 4` each arm took about a minute and a half. Raw results land in `plugins/claude-code/evals/results/` (git-ignored); `tracePath` in `results/<arm>.json` names each attempt's trace, in a kept temporary directory under `/tmp/claude-eval-*` that stays until you delete it.
 
 Rules for changing the suite: [AGENTS.md](AGENTS.md). Every run and suite change: [HISTORY.md](HISTORY.md).

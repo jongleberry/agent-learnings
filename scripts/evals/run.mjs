@@ -1,26 +1,28 @@
-// Runs the MCP contract evals on plugins/claude-code with pinned models, one arm per call.
-// Usage: node scripts/evals/run.mjs <with|without> [--case <glob>] [--runs <n>] [runner flags]
+// Runs the MCP contract evals on plugins/claude-code with pinned models: both arms, one after the
+// other, as one comparison.
+// Usage: node scripts/evals/run.mjs [--case <glob>] [--runs <n>] [runner flags]
 //   with     the tools/list of this checkout, descriptions included (the arm under test)
 //   without  the same tools with every description emptied (the baseline arm)
-// It regenerates the mocked tools/list from dist/ first, so run `pnpm build` before it. Results
-// land in plugins/claude-code/evals/results/<timestamp>/ (git-ignored), and the runner's JSON
-// summary in plugins/claude-code/evals/results/<arm>.json for scripts/evals/summarize.mjs, with
-// <arm>.meta.json naming the inputs it measured.
+// It regenerates the mocked tools/list from dist/ before each arm, so run `pnpm build` before it.
+// Results land in plugins/claude-code/evals/results/<timestamp>/ (git-ignored), and each arm's
+// JSON summary in plugins/claude-code/evals/results/<arm>.json for scripts/evals/summarize.mjs,
+// with <arm>.meta.json naming the inputs it measured and the comparison it belongs to.
 // The HTML report stays local: pass --publish-report to also publish it privately to claude.ai.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileDigest, fingerprint } from './fingerprint.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const [arm, ...rest] = process.argv.slice(2);
-if (arm !== 'with' && arm !== 'without') {
-  console.error('usage: node scripts/evals/run.mjs <with|without> [runner flags]');
+const flags = process.argv.slice(2);
+if (flags[0] === 'with' || flags[0] === 'without') {
+  console.error('run.mjs runs both arms in one call: drop the arm name');
   process.exit(1);
 }
 // These start the plugin's real MCP server as the operator, against their own service.
-const unmocked = rest.filter((flag) =>
+const unmocked = flags.filter((flag) =>
   /^--(?:mocks|allow-real-servers|allow-tools)(?:=|$)/.test(flag),
 );
 if (unmocked.length) {
@@ -30,61 +32,90 @@ if (unmocked.length) {
 // Should a real server start anyway, it reaches nothing.
 const { AGENT_LEARNINGS_TOKEN: _token, ...inherited } = process.env;
 const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
-const step = (command, args) => {
-  const { status } = spawnSync(command, args, { cwd: root, stdio: 'inherit', env });
-  if (status !== 0) process.exit(status ?? 1);
-};
 
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
-const summary = join(results, `${arm}.json`);
-const meta = join(results, `${arm}.meta.json`);
-// Before any setup step: a run that fails at any point must not leave an older summary to be
-// paired with a new arm.
-rmSync(summary, { force: true });
-rmSync(meta, { force: true });
-step(process.execPath, [
-  join(root, 'scripts/evals/tools-list.mjs'),
-  ...(arm === 'without' ? ['--strip-descriptions'] : []),
-]);
-const inputs = fingerprint(root);
-// A case below its target fails the runner, but its summary is still a result to record.
-const { status } = spawnSync(
-  'claude',
-  [
-    'plugin',
-    'eval',
-    join(root, 'plugins/claude-code'),
-    '--json',
-    summary,
-    '--eval-dir',
-    'evals',
-    '--model',
-    process.env.EVAL_AGENT_MODEL ?? 'claude-sonnet-5-5',
-    '--judge-model',
-    process.env.EVAL_JUDGE_MODEL ?? 'claude-haiku-5-5',
-    // Without the plugin the agent has no tools at all, so the runner's own no-plugin arm would
-    // score 0 by construction. The baseline is the `without` arm above instead.
-    '--ablation',
-    'none',
-    '--max-cost-usd',
-    process.env.EVAL_MAX_COST_USD ?? '10',
-    '--trust-plugin',
-    // The baseline has no target, so its failing cases do not fail the command.
-    ...(arm === 'without' ? ['--threshold', '0'] : []),
-    // Keep every attempt's trace (tracePath in the JSON summary): a failure is read before any change.
-    '--keep-temp',
-    // The report holds case prompts and verdicts; publishing it is the operator's choice.
-    ...(rest.includes('--publish-report') ? [] : ['--no-publish']),
-    ...rest,
-  ],
-  { cwd: root, stdio: 'inherit', env },
-);
-if (!existsSync(summary)) process.exit(status ?? 1);
-// The inputs must not change while the arm runs, or its results describe neither version.
-if (fingerprint(root) !== inputs) {
-  console.error('dist/ or the eval suite changed during the run: rerun this arm');
+// Both arms write the one mocked tools/list, so two runs in a checkout must not overlap.
+const lock = join(results, '.run.lock');
+let lockFd;
+try {
+  lockFd = openSync(lock, 'wx');
+} catch {
+  console.error(`${lock} exists: another eval run is in progress here (delete it if none is)`);
   process.exit(1);
 }
-writeFileSync(meta, `${JSON.stringify({ fingerprint: inputs, summary: fileDigest(summary) })}\n`);
-process.exit(status ?? 1);
+process.on('exit', () => {
+  closeSync(lockFd);
+  rmSync(lock, { force: true });
+});
+
+const arms = ['with', 'without'];
+const paths = (arm) => ({
+  summary: join(results, `${arm}.json`),
+  meta: join(results, `${arm}.meta.json`),
+});
+// Before any setup step: a run that fails at any point must not leave an older summary to be
+// paired with a new arm.
+for (const arm of arms) for (const path of Object.values(paths(arm))) rmSync(path, { force: true });
+
+const pair = randomUUID();
+const inputs = fingerprint(root);
+let underTest = 0;
+for (const arm of arms) {
+  const { summary, meta } = paths(arm);
+  const tools = spawnSync(
+    process.execPath,
+    [
+      join(root, 'scripts/evals/tools-list.mjs'),
+      ...(arm === 'without' ? ['--strip-descriptions'] : []),
+    ],
+    { cwd: root, stdio: 'inherit', env },
+  );
+  if (tools.status !== 0) process.exit(tools.status ?? 1);
+  // A case below its target fails the runner, but its summary is still a result to record.
+  const { status } = spawnSync(
+    'claude',
+    [
+      'plugin',
+      'eval',
+      join(root, 'plugins/claude-code'),
+      '--json',
+      summary,
+      '--eval-dir',
+      'evals',
+      '--model',
+      process.env.EVAL_AGENT_MODEL ?? 'claude-sonnet-5-5',
+      '--judge-model',
+      process.env.EVAL_JUDGE_MODEL ?? 'claude-haiku-5-5',
+      // Without the plugin the agent has no tools at all, so the runner's own no-plugin arm would
+      // score 0 by construction. The baseline is the `without` arm instead.
+      '--ablation',
+      'none',
+      '--max-cost-usd',
+      process.env.EVAL_MAX_COST_USD ?? '10',
+      '--trust-plugin',
+      // The baseline has no target, so its failing cases do not fail the command.
+      ...(arm === 'without' ? ['--threshold', '0'] : []),
+      // Keep every attempt's trace (tracePath in the JSON summary): a failure is read before any change.
+      '--keep-temp',
+      // The report holds case prompts and verdicts; publishing it is the operator's choice.
+      ...(flags.includes('--publish-report') ? [] : ['--no-publish']),
+      ...flags,
+    ],
+    { cwd: root, stdio: 'inherit', env },
+  );
+  if (!existsSync(summary)) process.exit(status ?? 1);
+  // The inputs must not change while the arms run, or the results describe neither version.
+  if (fingerprint(root) !== inputs) {
+    console.error('dist/ or the eval suite changed during the run: rerun');
+    process.exit(1);
+  }
+  // `pair` ties the two arms to this one comparison, so the recorder never pairs an arm with a
+  // baseline measured in another session.
+  writeFileSync(
+    meta,
+    `${JSON.stringify({ fingerprint: inputs, pair, summary: fileDigest(summary) })}\n`,
+  );
+  if (arm === 'with') underTest = status ?? 1;
+}
+process.exit(underTest);

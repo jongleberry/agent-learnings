@@ -3,8 +3,8 @@
 // Usage:
 //   node scripts/evals/summarize.mjs --commit <sha>   record results/with.json and results/without.json
 //   node scripts/evals/summarize.mjs --check          fail when the CSV and the cases or README differ
-// Both arms must come from scripts/evals/run.mjs on the same inputs, run the same cases, and run
-// every planned attempt.
+// Both arms must come from one scripts/evals/run.mjs call on the same inputs, run the same cases,
+// and run every planned attempt.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,12 @@ const promptTags = (name) => {
 const rows = parseCsv(readFileSync(csvPath, 'utf8'));
 const problems = [];
 const names = caseNames();
+// One row per case: a second row would count the case's attempts and cost twice.
+const seen = new Set();
+for (const row of rows) {
+  if (seen.has(row.case)) problems.push(`${row.case}: more than one row in cases.csv`);
+  seen.add(row.case);
+}
 for (const name of names) {
   const row = rows.find((candidate) => candidate.case === name);
   if (!row) {
@@ -77,15 +83,18 @@ const load = (arm) => {
   const summary = join(suite, 'results', `${arm}.json`);
   const meta = join(suite, 'results', `${arm}.meta.json`);
   if (!existsSync(summary) || !existsSync(meta))
-    fail(`results/${arm}.json or its .meta.json is missing: run scripts/evals/run.mjs ${arm}`);
-  const { fingerprint, summary: digest } = JSON.parse(readFileSync(meta, 'utf8'));
+    fail(`results/${arm}.json or its .meta.json is missing: run scripts/evals/run.mjs`);
+  const { fingerprint, pair, summary: digest } = JSON.parse(readFileSync(meta, 'utf8'));
   if (fileDigest(summary) !== digest)
     fail(`results/${arm}.json is not the summary its .meta.json describes: rerun that arm`);
-  return { run: JSON.parse(readFileSync(summary, 'utf8')), fingerprint };
+  return { run: JSON.parse(readFileSync(summary, 'utf8')), fingerprint, pair };
 };
 const withArm = load('with');
 const withoutArm = load('without');
-// The gap is only the descriptions' effect when everything else about the two arms is the same.
+// The gap is only the descriptions' effect when everything else about the two arms is the same,
+// including the session: scores drift between runs, so a baseline from another one is no control.
+if (!withArm.pair || withArm.pair !== withoutArm.pair)
+  fail('the arms come from different scripts/evals/run.mjs calls: rerun both in one call');
 if (withArm.fingerprint !== withoutArm.fingerprint)
   fail('the arms ran on different builds or suite files: rerun both arms');
 for (const { run } of [withArm, withoutArm])
