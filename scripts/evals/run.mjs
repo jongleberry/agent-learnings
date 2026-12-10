@@ -17,6 +17,20 @@ import { fileDigest, fingerprint } from './fingerprint.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const flags = process.argv.slice(2);
+// Help touches nothing: no lock, no fingerprint of dist/, no results removed.
+if (flags.some((flag) => flag === '--help' || flag === '-h')) {
+  console.log(`Usage: node scripts/evals/run.mjs [--case <glob>] [--runs <n>] [runner flags]
+
+Runs both arms of the MCP contract evals on plugins/claude-code, one after the other:
+  with     the tools/list of this checkout, descriptions included (the arm under test)
+  without  the same tools with every description emptied (the baseline)
+Run \`pnpm build\` first. EVAL_MAX_COST_USD (default 10) caps the reported agent and grader spend
+of both arms together; mocks played by the judge model report no cost and are not counted.
+Exits 0 when the arm under test meets every target, 2 when either arm is partial.
+Runner flags are passed to \`claude plugin eval\`, except --mocks, --allow-real-servers,
+--allow-tools and --max-cost-usd, which are refused.`);
+  process.exit(0);
+}
 if (flags[0] === 'with' || flags[0] === 'without') {
   console.error('run.mjs runs both arms in one call: drop the arm name');
   process.exit(1);
@@ -27,6 +41,11 @@ const unmocked = flags.filter((flag) =>
 );
 if (unmocked.length) {
   console.error(`refusing ${unmocked.join(' ')}: every eval tool call must reach a mock`);
+  process.exit(1);
+}
+// The runner takes the last --max-cost-usd, so a forwarded one would replace the shared budget.
+if (flags.some((flag) => /^--max-cost-usd(?:=|$)/.test(flag))) {
+  console.error('refusing --max-cost-usd: set EVAL_MAX_COST_USD, which covers both arms together');
   process.exit(1);
 }
 // Should a real server start anyway, it reaches nothing.
@@ -105,12 +124,15 @@ for (const arm of arms) for (const path of Object.values(paths(arm))) rmSync(pat
 
 const pair = randomUUID();
 const inputs = fingerprint(root);
-// The cost ceiling covers the whole comparison: the second arm gets what the first one left.
+// The cost ceiling covers the whole comparison: the second arm gets what the first one left. It
+// counts the agent and grader spend the runner reports; mocks played by the judge model report none.
 let budget = Number(process.env.EVAL_MAX_COST_USD ?? '10');
 let underTest = 0;
 let incomplete = false;
 for (const arm of arms) {
   if (stopping) process.exit(130);
+  // A partial first arm cannot be recorded, so the baseline would only spend money.
+  if (incomplete) break;
   if (!(budget > 0)) {
     console.error(`EVAL_MAX_COST_USD is spent before the ${arm} arm: raise it and rerun`);
     process.exit(1);
