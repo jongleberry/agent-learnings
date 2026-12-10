@@ -43,7 +43,7 @@
     "dependency-cruiser": "18.9.0",
     "knip": "6.51.0",
     "no-mistakes": "0.109.135",
-    "oxfmt": "0.80.0",
+    "oxfmt": "0.81.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
     "publint": "0.3.25",
