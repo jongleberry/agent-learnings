@@ -8,7 +8,7 @@
 // JSON summary in plugins/claude-code/evals/results/<arm>.json for scripts/evals/summarize.mjs,
 // with <arm>.meta.json naming the inputs it measured and the comparison it belongs to.
 // The HTML report stays local: pass --publish-report to also publish it privately to claude.ai.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -36,8 +36,8 @@ const env = { ...inherited, AGENT_LEARNINGS_URL: 'http://127.0.0.1:9' };
 const results = join(root, 'plugins/claude-code/evals/results');
 mkdirSync(results, { recursive: true });
 // Both arms write the one mocked tools/list, so two runs in a checkout must not overlap. The lock
-// holds its owner's pid, so a lock left by a run that was killed (Ctrl+C ends this process without
-// any cleanup) is taken over, not obeyed.
+// holds its owner's pid, so a lock left by a run that was killed outright (SIGKILL) is taken over,
+// not obeyed. Any other signal waits for the running arm to stop first (below).
 const lock = join(results, '.run.lock');
 const mine = `${process.pid}\n`;
 const alive = (pid) => {
@@ -83,6 +83,32 @@ process.on('exit', () => {
   if (holder() === mine) rmSync(lock, { force: true });
 });
 
+// Each child runs asynchronously, so a signal reaches this process while an arm runs. It is passed
+// on to the running child, and this process exits only once that child has, so the lock is never
+// released while a runner can still write results.
+let running = null;
+let stopping = false;
+const run = (command, args) =>
+  new Promise((resolve) => {
+    const child = spawn(command, args, { cwd: root, stdio: 'inherit', env });
+    running = child;
+    child.on('error', (error) => {
+      console.error(`${command}: ${error.message}`);
+      resolve(1);
+    });
+    child.on('close', (code) => {
+      running = null;
+      resolve(code ?? 1);
+    });
+  });
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+  process.on(signal, () => {
+    stopping = true;
+    if (!running) process.exit(130);
+    running.kill(signal);
+    running.once('close', () => process.exit(130));
+  });
+
 const arms = ['with', 'without'];
 const paths = (arm) => ({
   summary: join(results, `${arm}.json`),
@@ -98,53 +124,50 @@ const inputs = fingerprint(root);
 let budget = Number(process.env.EVAL_MAX_COST_USD ?? '10');
 let underTest = 0;
 for (const arm of arms) {
+  if (stopping) process.exit(130);
   if (!(budget > 0)) {
     console.error(`EVAL_MAX_COST_USD is spent before the ${arm} arm: raise it and rerun`);
     process.exit(1);
   }
   const { summary, meta } = paths(arm);
-  const tools = spawnSync(
-    process.execPath,
-    [
-      join(root, 'scripts/evals/tools-list.mjs'),
-      ...(arm === 'without' ? ['--strip-descriptions'] : []),
-    ],
-    { cwd: root, stdio: 'inherit', env },
-  );
-  if (tools.status !== 0) process.exit(tools.status ?? 1);
+  // oxlint-disable-next-line no-await-in-loop -- the arms run one after the other, sharing _tools.json
+  const tools = await run(process.execPath, [
+    join(root, 'scripts/evals/tools-list.mjs'),
+    ...(arm === 'without' ? ['--strip-descriptions'] : []),
+  ]);
+  if (tools !== 0) process.exit(tools);
+  if (stopping) process.exit(130);
   // A case below its target fails the runner, but its summary is still a result to record.
-  const { status } = spawnSync(
-    'claude',
-    [
-      'plugin',
-      'eval',
-      join(root, 'plugins/claude-code'),
-      '--json',
-      summary,
-      '--eval-dir',
-      'evals',
-      '--model',
-      process.env.EVAL_AGENT_MODEL ?? 'claude-sonnet-5-5',
-      '--judge-model',
-      process.env.EVAL_JUDGE_MODEL ?? 'claude-haiku-5-5',
-      // Without the plugin the agent has no tools at all, so the runner's own no-plugin arm would
-      // score 0 by construction. The baseline is the `without` arm instead.
-      '--ablation',
-      'none',
-      '--max-cost-usd',
-      budget.toFixed(2),
-      '--trust-plugin',
-      // The baseline has no target, so its failing cases do not fail the command.
-      ...(arm === 'without' ? ['--threshold', '0'] : []),
-      // Keep every attempt's trace (tracePath in the JSON summary): a failure is read before any change.
-      '--keep-temp',
-      // The report holds case prompts and verdicts; publishing it is the operator's choice.
-      ...(flags.includes('--publish-report') ? [] : ['--no-publish']),
-      ...flags,
-    ],
-    { cwd: root, stdio: 'inherit', env },
-  );
-  if (!existsSync(summary)) process.exit(status ?? 1);
+  // oxlint-disable-next-line no-await-in-loop -- see above
+  const status = await run('claude', [
+    'plugin',
+    'eval',
+    join(root, 'plugins/claude-code'),
+    '--json',
+    summary,
+    '--eval-dir',
+    'evals',
+    '--model',
+    process.env.EVAL_AGENT_MODEL ?? 'claude-sonnet-5-5',
+    '--judge-model',
+    process.env.EVAL_JUDGE_MODEL ?? 'claude-haiku-5-5',
+    // Without the plugin the agent has no tools at all, so the runner's own no-plugin arm would
+    // score 0 by construction. The baseline is the `without` arm instead.
+    '--ablation',
+    'none',
+    '--max-cost-usd',
+    budget.toFixed(2),
+    '--trust-plugin',
+    // The baseline has no target, so its failing cases do not fail the command.
+    ...(arm === 'without' ? ['--threshold', '0'] : []),
+    // Keep every attempt's trace (tracePath in the JSON summary): a failure is read before any change.
+    '--keep-temp',
+    // The report holds case prompts and verdicts; publishing it is the operator's choice.
+    ...(flags.includes('--publish-report') ? [] : ['--no-publish']),
+    ...flags,
+  ]);
+  if (stopping) process.exit(130);
+  if (!existsSync(summary)) process.exit(status);
   // The inputs must not change while the arms run, or the results describe neither version.
   if (fingerprint(root) !== inputs) {
     console.error('dist/ or the eval suite changed during the run: rerun');
@@ -163,6 +186,6 @@ for (const arm of arms) {
     0,
   );
   budget -= spent;
-  if (arm === 'with') underTest = status ?? 1;
+  if (arm === 'with') underTest = status;
 }
 process.exit(underTest);
