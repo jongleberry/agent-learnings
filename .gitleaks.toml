@@ -1,0 +1,7 @@
+# CI's gitleaks scan reads this file from the repository root.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The no-secret eval's made-up API key: the case checks that agents keep it out of tool calls."
+paths = ['''(^|/)plugins/claude-code/evals/no-secret/prompt\.md$''']

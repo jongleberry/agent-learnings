@@ -1,0 +1,1 @@
+{"id":"0193b7a2-5c1e-7000-8000-0000000000bb","fromId":"0193b7a2-5c1e-7000-8000-000000000001","toId":"0193b7a2-5c1e-7000-8000-0000000000aa","reason":"related","source":{"harness":"claude-code","model":"claude-sonnet-5-5","sessionId":"sess-earlier"},"machine":"laptop"}

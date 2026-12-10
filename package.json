@@ -11,7 +11,8 @@
     "dist/client",
     "dist/server",
     "dist/shared",
-    "plugins"
+    "plugins",
+    "!plugins/claude-code/evals"
   ],
   "type": "module",
   "scripts": {
@@ -24,7 +25,8 @@
     "lint:graph": "pnpm run build && depcruise --config .dependency-cruiser.cjs dist/client dist/server dist/shared",
     "lint:unused": "knip --treat-config-hints-as-errors && knip --production --treat-config-hints-as-errors",
     "lint:no-mistakes": "pnpm run schema:catalog && no-mistakes check --root .",
-    "lint": "pnpm run format && pnpm run lint:code && pnpm run typecheck && pnpm run lint:graph && pnpm run lint:unused && pnpm dedupe --check",
+    "lint": "pnpm run format && pnpm run lint:code && pnpm run typecheck && pnpm run lint:graph && pnpm run lint:unused && pnpm run lint:evals && pnpm dedupe --check",
+    "lint:evals": "node scripts/evals/summarize.mjs --check",
     "lint:package": "publint",
     "schema:catalog": "no-mistakes postgres catalog --connection-env DATABASE_URL --schema public --search-path-schema pg_catalog --search-path-schema public --current-database agent_learnings --output server/schema-catalog.json"
   },
