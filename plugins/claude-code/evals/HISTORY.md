@@ -2,6 +2,20 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Link pairs and archive reads graded; Sonnet re-measured
+
+Commit `287973a`, run started 2026-12-10T22:47:47.141Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
+
+What changed, so `branch-add-link` and `archive-duplicate` are not comparable with the entries below:
+
+- `branch-add-link`: the two learnings must be the link call's `id` and `targetId`, in either direction; a learning linked to itself, with the other id only in the reason, fails.
+- `archive-duplicate`: the older learning's version is 6 in the read mock (it was 2, easy to guess), so a passing archive shows the agent read it first.
+- `run.mjs` refuses to start while `results/.run.lock` exists instead of taking over a lock whose owner died, and fails the comparison (status 2) when either arm is partial. `search-branch`'s description in `cases.csv` had been cut at its first comma by an unquoted edit; it now names the branches the search must cover.
+
+Per case, every case scored as before except `search-default-branch`: 30 of 30 with descriptions; without, `add-source` 0 of 3, `search-default-branch` 1 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 83 [55-92] without; weighted 100 [77-95] and 89 [62-93]. Gap +17 [-7 to +34].
+
+What it showed: every miss without descriptions is still the default branch named `main`: `"branch":"main"` in all three `add-source` saves, and `branches` of `[null, "main"]` and `["main"]` in `search-default-branch`. `search-default-branch` moved from 2 of 3 to 1 of 3, within the noise at three attempts. Every archive in both arms sent version 6, so each read the learning first.
+
 ## 2026-12-10: Both arms in one call; branch, sweep, and pagination graders tightened; Sonnet re-measured
 
 Commit `9e355a0`, run started 2026-12-10T22:08:34.596Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.57 with descriptions and $1.50 without; judging $0.00 in both.
