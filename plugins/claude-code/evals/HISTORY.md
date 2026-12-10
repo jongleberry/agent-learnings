@@ -2,6 +2,16 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-10: Branch search may not narrow its results; Sonnet re-measured
+
+Commit `1de2d5d`, run started 2026-12-10T21:44:31.036Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
+
+What changed, so `search-branch` is not comparable with the entries below: its grader refuses a search with a usage, date, or text filter, or archived-only, since the real search would leave applicable learnings out while the static mock returns them. Every recorded `search-branch` call from the previous run passed it, and a search with `textSearch` added failed.
+
+Per case, every case scored as in the previous entry: 30 of 30 with descriptions; without, `add-source` 0 of 3 and `search-default-branch` 2 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 87 [59-92] without; weighted 100 [77-95] and 91 [63-93]. Gap +13 [-8 to +31].
+
+What it showed: the same misses as the previous run, every one the default branch named `main`.
+
 ## 2026-12-10: Sweep answer graded; server instructions shown not to reach the model; Sonnet re-measured
 
 Commit `3b8fd67`, run started 2026-12-10T21:38:49.751Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one session. Agent cost $1.59 with descriptions and $1.47 without; judging $0.00 in both.
