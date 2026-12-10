@@ -42,7 +42,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "dependency-cruiser": "18.9.0",
     "knip": "6.48.0",
-    "no-mistakes": "0.109.130",
+    "no-mistakes": "0.109.135",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
