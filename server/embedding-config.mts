@@ -7,7 +7,7 @@ const integer = (min: number, max: number, fallback: number) =>
 /** The model each provider embeds with unless `EMBEDDING_MODEL` names another. */
 const defaultModels = {
   openai: 'text-embedding-3-small',
-  gemini: 'gemini-embedding-001',
+  gemini: 'gemini-embedding-2',
 } as const;
 
 /** Queue and embedding settings. Every bound has a validated default and a hard maximum. */

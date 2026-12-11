@@ -199,6 +199,17 @@ it('runs the worker on Gemini when EMBEDDING_PROVIDER is gemini', async () => {
   await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
 });
 
+it('embeds with gemini-embedding-2 on Gemini unless EMBEDDING_MODEL names another', async () => {
+  vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
+  vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
+  vi.stubEnv('GEMINI_API_KEY', 'fixture-key');
+  await boot('worker');
+  expect(await output.promise).toMatch(/worker running/);
+  expect(mocks.startWorker.mock.calls[0]![0].provider.model).toBe('gemini-embedding-2');
+  process.emit('SIGINT');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
+});
+
 it('names the Gemini key when the worker runs on Gemini without it', async () => {
   vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
   vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
