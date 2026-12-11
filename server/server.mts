@@ -126,7 +126,7 @@ async function runWorker(
   const worker = await startEmbeddingWorker({
     connection: connectionFromUrl(config.valkeyUrl),
     prefix: queuePrefix,
-    store: new EmbeddingStore(pool),
+    store: new EmbeddingStore(pool, config.provider),
     provider,
     config,
   }).catch(async (error: unknown) => {

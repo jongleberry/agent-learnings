@@ -58,12 +58,12 @@ it('stamps creation and update times and clears embedding provenance on a new ve
   try {
     const created = await store.create(input, machine);
     const vector = Array.from({ length: 1536 }, (_, index) => (index ? 0 : 1));
-    await new EmbeddingStore(pool).putEmbeddings('test-model', [
+    await new EmbeddingStore(pool, 'openai').putEmbeddings('test-model', [
       { id: created.id, version: 1, embedding: vector },
     ]);
     const embedded = await pool.query(
-      `SELECT embedding_model, embedded_at IS NOT NULL AS embedded,
-        embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed,
+      `SELECT openai_embedding_model AS embedding_model, openai_embedded_at IS NOT NULL AS embedded,
+        openai_embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed,
         updated_at = created_at AS untouched FROM learnings WHERE id = $1`,
       [created.id],
     );
@@ -73,8 +73,9 @@ it('stamps creation and update times and clears embedding provenance on a new ve
 
     await store.update(created.id, 1, { ...input, title: 'Changed' }, 'Edit', machine);
     const updated = await pool.query(
-      `SELECT embedding IS NULL AS cleared, embedding_model, embedding_input_hash,
-        embedded_at, updated_at > created_at AS touched,
+      `SELECT openai_embedding IS NULL AND gemini_embedding IS NULL AS cleared,
+        openai_embedding_model AS embedding_model, openai_embedding_input_hash AS embedding_input_hash,
+        openai_embedded_at AS embedded_at, updated_at > created_at AS touched,
         (SELECT count(*) FROM learning_revisions WHERE id = $1 AND created_at IS NOT NULL) AS revisions
       FROM learnings WHERE id = $1`,
       [created.id],

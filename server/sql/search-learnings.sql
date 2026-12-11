@@ -27,8 +27,9 @@ WITH request AS (
     AND ($18::date IS NOT NULL OR $19::bigint IS NOT NULL OR $20::bigint IS NOT NULL OR $21::boolean)
   GROUP BY usage.learning_id
 ), candidates AS (
-  SELECT learning.id, learning.updated_at, learning.search_document, learning.embedding,
-    learning.embedding_model,
+  SELECT learning.id, learning.updated_at, learning.search_document,
+    learning.openai_embedding, learning.openai_embedding_model, learning.gemini_embedding,
+    learning.gemini_embedding_model,
     COALESCE(used.search_hits, 0) + COALESCE(used.reads, 0) AS uses, used.last_day,
     ARRAY(
       SELECT saved.scope FROM unnest(learning.paths) AS saved(scope)
@@ -59,17 +60,20 @@ WITH request AS (
       )
     )
 ), filtered AS (
-  SELECT id, updated_at, search_document, embedding, embedding_model, matched_paths, words, uses,
-    last_day
+  SELECT id, updated_at, search_document, openai_embedding, openai_embedding_model,
+    gemini_embedding, gemini_embedding_model, matched_paths, words, uses, last_day
   FROM candidates
   -- no-mistakes-disable-next-line postgres-no-transformed-uuid-predicates: compares text path scopes, not uuids
   WHERE ($2::text[] IS NULL AND $3::text[] IS NULL) OR cardinality(matched_paths) > 0
 ), signals AS (
   SELECT id, updated_at, matched_paths, uses, last_day,
     CASE WHEN $5::text IS NOT NULL THEN ts_rank(search_document, words) END AS text_rank,
-    CASE WHEN $6::text IS NOT NULL AND embedding_model = $7::text
-      THEN NULLIF(embedding <=> $6::vector(1536), 'NaN'::double precision)
-    END AS distance
+    -- The query vector is compared with whichever provider's set its model $7 made; a learning
+    -- with no vector from that model has no distance.
+    NULLIF(CASE WHEN $6::text IS NULL THEN NULL
+      WHEN openai_embedding_model = $7::text THEN openai_embedding <=> $6::vector(1536)
+      WHEN gemini_embedding_model = $7::text THEN gemini_embedding <=> $6::vector(1536)
+    END, 'NaN'::double precision) AS distance
   FROM filtered
 ), positioned AS (
   SELECT id, updated_at, matched_paths, distance, uses, last_day,
