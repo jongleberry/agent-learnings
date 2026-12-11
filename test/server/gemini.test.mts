@@ -22,6 +22,18 @@ const request = (text: string, taskType: string) => ({
   outputDimensionality: 1536,
 });
 
+/** One gemini-embedding-2 request: the task is in the text, and there is no taskType. */
+const inlineTask = (text: string) =>
+  JSON.stringify({
+    requests: [
+      {
+        model: 'models/gemini-embedding-2',
+        content: { parts: [{ text }] },
+        outputDimensionality: 1536,
+      },
+    ],
+  });
+
 describe('geminiEmbeddings', () => {
   it('embeds learnings as retrieval documents in one batch, in input order', async () => {
     const fetch = stubFetch(
@@ -62,6 +74,20 @@ describe('geminiEmbeddings', () => {
     );
   });
 
+  it('puts the task in the text for gemini-embedding-2, which refuses taskType', async () => {
+    const fetch = stubFetch(
+      Response.json({ embeddings: [{ values: vector(1) }] }),
+      Response.json({ embeddings: [{ values: vector(2) }] }),
+    );
+    const provider = geminiEmbeddings('fixture-key', 'gemini-embedding-2');
+    await provider.embed(['a learning'], 1000);
+    await provider.embed(['retry a charge'], 1000, undefined, 'query');
+    expect(fetch.mock.calls[0]![1]!.body).toBe(inlineTask('title: none | text: a learning'));
+    expect(fetch.mock.calls[1]![1]!.body).toBe(
+      inlineTask('task: search result | query: retry a charge'),
+    );
+  });
+
   it('cancels the request when the caller aborts', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
       (_url, init) =>
@@ -81,9 +107,10 @@ describe('geminiEmbeddings', () => {
 
   it('reports a bad API key as an auth failure, not a rejected input', async () => {
     stubFetch(
-      new Response('{"error":{"code":400,"details":[{"reason":"API_KEY_INVALID"}]}}', {
-        status: 400,
-      }),
+      new Response(
+        '{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+        { status: 400 },
+      ),
     );
     await expect(geminiEmbeddings('wrong', model).embed(['a'], 1000)).rejects.toMatchObject({
       status: 401,
@@ -114,7 +141,22 @@ describe('geminiEmbeddings', () => {
     });
   });
 
-  it('keeps the status when the error body cannot be read', async () => {
+  it('does not read a 400 for an unmet setup as a rejected input', async () => {
+    stubFetch(
+      new Response('{"error":{"code":400,"status":"FAILED_PRECONDITION"}}', { status: 400 }),
+      new Response('not json', { status: 400 }),
+    );
+    const provider = geminiEmbeddings('fixture-key', model);
+    for (let attempt = 0; attempt < 2; attempt++)
+      // oxlint-disable-next-line no-await-in-loop -- one stubbed response each
+      await expect(provider.embed(['a'], 1000)).rejects.toMatchObject({
+        status: 412,
+        retryable: false,
+        rejectedInput: false,
+      });
+  });
+
+  it('does not read an unreadable 400 as a rejected input', async () => {
     const body = new ReadableStream({
       start(controller) {
         controller.error(new Error('connection reset'));
@@ -122,7 +164,8 @@ describe('geminiEmbeddings', () => {
     });
     stubFetch(new Response(body, { status: 400 }));
     await expect(geminiEmbeddings('fixture-key', model).embed(['a'], 1000)).rejects.toMatchObject({
-      status: 400,
+      status: 412,
+      rejectedInput: false,
     });
   });
 

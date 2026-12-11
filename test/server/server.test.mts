@@ -187,10 +187,13 @@ it('runs the worker on Gemini when EMBEDDING_PROVIDER is gemini', async () => {
   vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
   vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
   vi.stubEnv('GEMINI_API_KEY', 'fixture-key');
+  // Copied as Gemini lists it: the prefix is dropped, so the sweep compares the same name.
+  vi.stubEnv('EMBEDDING_MODEL', 'models/gemini-embedding-001');
   await boot('worker');
   expect(await output.promise).toMatch(/worker running/);
   const options = mocks.startWorker.mock.calls[0]![0];
   expect(options.config.provider).toBe('gemini');
+  expect(options.config.model).toBe('gemini-embedding-001');
   expect(options.provider.model).toBe('gemini-embedding-001');
   process.emit('SIGINT');
   await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());

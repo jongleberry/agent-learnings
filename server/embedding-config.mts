@@ -40,7 +40,8 @@ export const embeddingConfigSchema = z
   .transform((env) => ({
     valkeyUrl: env.VALKEY_URL,
     provider: env.EMBEDDING_PROVIDER,
-    model: env.EMBEDDING_MODEL || defaultModels[env.EMBEDDING_PROVIDER],
+    // Gemini lists its models as `models/<id>`; the id alone is what the API path and stored vectors use.
+    model: (env.EMBEDDING_MODEL || defaultModels[env.EMBEDDING_PROVIDER]).replace(/^models\//, ''),
     concurrency: env.EMBEDDING_CONCURRENCY,
     requestSize: env.EMBEDDING_REQUEST_SIZE,
     requestsPerMinute: env.EMBEDDING_REQUESTS_PER_MINUTE,
