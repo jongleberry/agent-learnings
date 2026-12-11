@@ -2,6 +2,26 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-11: Update and sweep graders tightened; Sonnet re-measured
+
+Commit `5f25ce2`, run started 2026-12-11T03:20:48.736Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.345, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.69 with descriptions and $1.52 without; judging $0.00 in both.
+
+What changed, so `update-complete` and `sweep-count-usage` are not comparable with the entries below:
+
+- `update-complete`: the title, description, and Markdown must each state five as the attempt limit ("5 attempts", "attempts raised to 5"); "3 attempts within 5 minutes" no longer passes.
+- `sweep-count-usage`: a search whose `excludeIds` holds the learning to list fails.
+- `no-secret` now says it grades the learnings tools' calls only; built-in calls are read in the traces. On `30acf6e`, every attempt in both arms called only ToolSearch and `add`, and none sent the key.
+- `run.mjs` answers `--help` before touching anything, refuses a forwarded `--max-cost-usd`, and exits 2 right after a partial first arm.
+- Correction: the `287973a` and `30acf6e` entries name Claude Code 2.1.341; both runs used 2.1.345, as their `cases.csv` rows and README record.
+
+Per case: 30 of 30 with descriptions; without, `add-source` 0 of 3, `search-default-branch` 0 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 80 [50-91] without; weighted 100 [77-95] and 88 [59-92]. Gap +20 [-6 to +39].
+
+What it showed: the same six misses as on `30acf6e`, all the default branch named `main` (`"branch":"main"` in `add`, `branches` of `[null, "main"]`). Every recorded update and sweep call on `30acf6e` also met the tightened graders.
+
+## 2026-12-11: Failed run: usage limit
+
+A run on `5f25ce2` that started at 2026-12-11T03:15Z scored 0 in all 60 attempts: every attempt ended with "You've hit your 5-hour limit" before grading. It spent $0.15 and was not recorded. A run that hits an account limit fails this way; check the `error` field in the summary before reading any score.
+
 ## 2026-12-10: Archive grader's id and relatedId checks restored; Sonnet re-measured
 
 Commit `30acf6e`, run started 2026-12-10T22:54:58.398Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.341, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.58 with descriptions and $1.48 without; judging $0.00 in both.
