@@ -59,7 +59,7 @@ async function staleFlags(forModel: string, ...ids: string[]) {
 
 async function embeddedIds() {
   const { rows } = await pool.query<{ id: string }>(
-    'SELECT id FROM learnings WHERE repository = $1 AND embedding IS NOT NULL',
+    'SELECT id FROM learnings WHERE repository = $1 AND openai_embedding IS NOT NULL',
     [repository],
   );
   return rows.map(({ id }) => id).toSorted();

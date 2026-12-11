@@ -72,7 +72,7 @@ async function create(title: string) {
 
 async function embeddedModel(id: string) {
   const { rows } = await pool.query<{ model: string | null }>(
-    'SELECT embedding_model AS model FROM learnings WHERE id = $1',
+    'SELECT openai_embedding_model AS model FROM learnings WHERE id = $1',
     [id],
   );
   return rows[0]!.model;

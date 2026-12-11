@@ -12,7 +12,8 @@ if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18
 
 const pool = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
 const store = new Store(pool);
-const embeddingStore = new EmbeddingStore(pool);
+const embeddingStore = new EmbeddingStore(pool, 'openai');
+const geminiStore = new EmbeddingStore(pool, 'gemini');
 const machine = `test-search-${randomUUID()}`;
 const source = { harness: 'codex', model: 'Sol', sessionId: 'search' } as const;
 
@@ -214,6 +215,30 @@ searchTest(
     // A zero query vector has no direction: nothing gets a semantic rank, nothing is removed.
     const flat = await search(vector(0));
     expect(flat.results).toHaveLength(4);
+  },
+);
+
+searchTest(
+  "ranks by the query model's provider set while the other provider's set is also filled",
+  async ({ repository, add, embed }) => {
+    const first = await add('First');
+    const second = await add('Second');
+    // OpenAI ranks First nearer; Gemini ranks Second nearer.
+    await embed(first.id, vector(1));
+    await embed(second.id, vector(0, 1));
+    await geminiStore.putEmbeddings('gemini-test-model', [
+      { id: first.id, version: 1, embedding: vector(0, 1) },
+      { id: second.id, version: 1, embedding: vector(1) },
+    ]);
+    const ranked = async (model: string) =>
+      (
+        await store.search(
+          { repository, semanticSearch: 'meaning' },
+          { embedding: vector(1), model },
+        )
+      ).results.map(({ title }) => title);
+    expect(await ranked('test-model')).toEqual(['First', 'Second']);
+    expect(await ranked('gemini-test-model')).toEqual(['Second', 'First']);
   },
 );
 

@@ -29,13 +29,25 @@ export class ProviderError extends Error {
   }
 }
 
+/** Every stored and query vector has this many dimensions (`vector(1536)` in the schema). */
+export const embeddingDimensions = 1536;
+
+/** What the vectors are for: stored learnings, or a search query compared against them. */
+export type EmbeddingPurpose = 'document' | 'query';
+
 export interface EmbeddingProvider {
   readonly model: string;
   /**
    * Embeds every input in one request; the vectors come back in input order. Aborting `signal`
-   * cancels the request, or the wait for a rate-limit permit, and rejects.
+   * cancels the request, or the wait for a rate-limit permit, and rejects. `purpose` defaults to
+   * `document`; a provider without task types ignores it.
    */
-  embed(inputs: string[], timeoutMs: number, signal?: AbortSignal): Promise<number[][]>;
+  embed(
+    inputs: string[],
+    timeoutMs: number,
+    signal?: AbortSignal,
+    purpose?: EmbeddingPurpose,
+  ): Promise<number[][]>;
 }
 
 /** A query vector and the model that made it; only stored vectors of that model are compared. */
@@ -87,7 +99,7 @@ export function queryEmbedder(provider: EmbeddingProvider, pool: Pool): Embed {
     } catch (error) {
       console.error('Agent Learnings query embedding cache read failed', describeError(error));
     }
-    const embedding = (await provider.embed([text], 5000))[0]!;
+    const embedding = (await provider.embed([text], 5000, undefined, 'query'))[0]!;
     try {
       await pool.query(embeddingSql.putQueryEmbedding, [model, hash, JSON.stringify(embedding)]);
     } catch (error) {

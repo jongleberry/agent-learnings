@@ -14,7 +14,7 @@ if (!connectionString) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL 18
 
 const pool = new Pool({ connectionString, connectionTimeoutMillis: 2000 });
 const store = new Store(pool);
-const embeddings = new EmbeddingStore(pool);
+const embeddings = new EmbeddingStore(pool, 'openai');
 // A model name no other run uses, so this file's embeddings are identifiable.
 const model = `test-model-${randomUUID()}`;
 const repository = `test-jobs/${randomUUID()}`;
@@ -106,8 +106,8 @@ it('embeds the current content of each version and ignores stale, archived, and 
   expect(provider.embed).toHaveBeenCalledOnce();
   expect(provider.embed.mock.calls[0]![0]).toEqual([embeddedText(current)]);
   const { rows } = await pool.query(
-    `SELECT id, embedding_model AS model, embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed
-     FROM learnings WHERE repository = $1 AND embedding IS NOT NULL`,
+    `SELECT id, openai_embedding_model AS model, openai_embedding_input_hash = learning_content_hash(title, description, markdown) AS hashed
+     FROM learnings WHERE repository = $1 AND openai_embedding IS NOT NULL`,
     [repository],
   );
   expect(rows).toEqual([{ id: current.id, model, hashed: true }]);
@@ -196,4 +196,31 @@ it('continues a new run with a generated id when the first page is full', async 
     expect.stringMatching(/^[\da-f-]{36}$/),
     expect.any(String),
   );
+});
+
+it("keeps each provider's vectors when the other provider embeds the learning", async () => {
+  const learning = await create('Both providers');
+  const gemini = new EmbeddingStore(pool, 'gemini');
+  const geminiModel = `gemini-${model}`;
+  await embeddings.putEmbeddings(model, [{ id: learning.id, version: 1, embedding: vector(1) }]);
+  // Switching to Gemini flags the learning for Gemini only: its OpenAI vector stays put.
+  expect(
+    (await gemini.sweepPage(sweepStart, 1000, geminiModel)).find(({ id }) => id === learning.id),
+  ).toMatchObject({ stale: true });
+  await gemini.putEmbeddings(geminiModel, [{ id: learning.id, version: 1, embedding: vector(2) }]);
+
+  const { rows } = await pool.query(
+    `SELECT openai_embedding_model, gemini_embedding_model FROM learnings WHERE id = $1`,
+    [learning.id],
+  );
+  expect(rows).toEqual([{ openai_embedding_model: model, gemini_embedding_model: geminiModel }]);
+  // Switching back finds the OpenAI vector still current, so nothing is re-embedded.
+  for (const [providerStore, current] of [
+    [embeddings, model],
+    [gemini, geminiModel],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- two providers, checked in turn
+    const page = await providerStore.sweepPage(sweepStart, 1000, current);
+    expect(page.find(({ id }) => id === learning.id)).toMatchObject({ stale: false });
+  }
 });

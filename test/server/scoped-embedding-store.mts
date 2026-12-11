@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { EmbeddingStore } from '../../server/embedding-store.mjs';
-import type { SweptLearning } from '../../server/embedding-store.mjs';
+import type { ProviderName, SweptLearning } from '../../server/embedding-store.mjs';
 
 /**
  * The sweep reads the whole shared test database, so concurrent test files would queue each other's
@@ -9,8 +9,8 @@ import type { SweptLearning } from '../../server/embedding-store.mjs';
 export class ScopedEmbeddingStore extends EmbeddingStore {
   private readonly scope: { pool: Pool; repository: string };
 
-  constructor(pool: Pool, repository: string) {
-    super(pool);
+  constructor(pool: Pool, repository: string, provider: ProviderName = 'openai') {
+    super(pool, provider);
     this.scope = { pool, repository };
   }
 

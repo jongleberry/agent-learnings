@@ -22,7 +22,7 @@ const serverInstructions = [
   'Branches: a learning with `branch: null` applies to the default branch; a name marks an unmerged change. A search covers the default branch only unless it passes `branches`: `[null, "<branch>"]` adds one branch, `"*"` covers every branch.',
   'A tool takes `{id?, input}`. Successful results are under `structuredContent.result`. A request holds at most 500 paths and 128 KiB; stale_paths takes up to 100000 files in 16 MiB. On HTTP 413 only a search may be split, into searches over fewer paths. Never split `add`, `update`, or `stale_paths`: a split update saves only some of its paths, and a partial file list reports live learnings as stale. Send one smaller complete request, or stop.',
   'Each `source` holds `harness`, `model`, and `sessionId`, and may add `pr`, `commit`, and `evidence`.',
-  'Never put a secret, token, credential, or personal data in any argument. With embeddings enabled, `semanticSearch` text is sent to OpenAI.',
+  'Never put a secret, token, credential, or personal data in any argument. With embeddings enabled, `semanticSearch` text is sent to the embedding provider (OpenAI or Gemini).',
 ].join('\n');
 
 const learningId = z.string().min(1).describe('The learning id.');

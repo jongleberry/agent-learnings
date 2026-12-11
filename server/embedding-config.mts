@@ -1,17 +1,27 @@
 import { z } from 'zod';
+import { geminiMaxBatch } from './gemini.mjs';
 
 const integer = (min: number, max: number, fallback: number) =>
   z.coerce.number().int().min(min).max(max).default(fallback);
+
+/** The model each provider embeds with unless `EMBEDDING_MODEL` names another. */
+const defaultModels = {
+  openai: 'text-embedding-3-small',
+  gemini: 'gemini-embedding-2',
+} as const;
 
 /** Queue and embedding settings. Every bound has a validated default and a hard maximum. */
 export const embeddingConfigSchema = z
   .object({
     VALKEY_URL: z.url({ protocol: /^(?:redis|rediss|valkey|valkeys)$/ }).optional(),
-    EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+    // Who embeds: OpenAI with OPENAI_API_KEY, or the Gemini API with GEMINI_API_KEY.
+    EMBEDDING_PROVIDER: z.enum(['openai', 'gemini']).default('openai'),
+    // Empty means the provider's default, so Compose can pass it through unset.
+    EMBEDDING_MODEL: z.string().optional(),
     // Jobs a worker runs at once, and jobs it combines into one embeddings request.
     EMBEDDING_CONCURRENCY: integer(1, 32, 4),
     EMBEDDING_REQUEST_SIZE: integer(1, 256, 32),
-    // Stay under the OpenAI rate limits for the embedding model: requests the worker sends per
+    // Stay under the provider's rate limits for the embedding model: requests the worker sends per
     // minute (one request combines up to EMBEDDING_REQUEST_SIZE learnings) and estimated input
     // tokens per minute. Set both below your account's limits.
     EMBEDDING_REQUESTS_PER_MINUTE: integer(1, 100_000, 500),
@@ -20,9 +30,18 @@ export const embeddingConfigSchema = z
     // Learnings the sweep reads per job.
     EMBEDDING_SWEEP_SCAN: integer(1, 2000, 1000),
   })
+  .refine(
+    (env) => env.EMBEDDING_PROVIDER !== 'gemini' || env.EMBEDDING_REQUEST_SIZE <= geminiMaxBatch,
+    {
+      message: `Gemini embeds at most ${geminiMaxBatch} texts per request`,
+      path: ['EMBEDDING_REQUEST_SIZE'],
+    },
+  )
   .transform((env) => ({
     valkeyUrl: env.VALKEY_URL,
-    model: env.EMBEDDING_MODEL,
+    provider: env.EMBEDDING_PROVIDER,
+    // Gemini lists its models as `models/<id>`; the id alone is what the API path and stored vectors use.
+    model: (env.EMBEDDING_MODEL || defaultModels[env.EMBEDDING_PROVIDER]).replace(/^models\//, ''),
     concurrency: env.EMBEDDING_CONCURRENCY,
     requestSize: env.EMBEDDING_REQUEST_SIZE,
     requestsPerMinute: env.EMBEDDING_REQUESTS_PER_MINUTE,
