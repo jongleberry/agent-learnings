@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError, describeError, queryEmbedder, tryEmbed } from '../../server/embeddings.mjs';
+import type { EmbeddingProvider } from '../../server/embeddings.mjs';
 import { openAIEmbeddings } from '../../server/openai.mjs';
 
 const model = 'text-embedding-3-small';
@@ -116,6 +117,15 @@ describe('query embedding', () => {
       status: 429,
       requestId: undefined,
     });
+  });
+
+  it('asks the provider for a query embedding', async () => {
+    const embed = vi.fn<EmbeddingProvider['embed']>().mockResolvedValue([vector(4)]);
+    const uncachedPool = new Pool();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(uncachedPool, 'query').mockRejectedValue(new Error('cache offline'));
+    await queryEmbedder({ model, embed }, uncachedPool)('retry a charge');
+    expect(embed).toHaveBeenCalledWith(['retry a charge'], 5000, undefined, 'query');
   });
 
   it('describes failures without their messages', () => {

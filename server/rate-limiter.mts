@@ -96,9 +96,9 @@ export class RateLimiter {
 export function rateLimited(provider: EmbeddingProvider, limiter: RateLimiter): EmbeddingProvider {
   return {
     model: provider.model,
-    async embed(inputs, timeoutMs, signal) {
+    async embed(inputs, timeoutMs, signal, purpose) {
       await limiter.acquire(estimateTokens(inputs), signal);
-      return provider.embed(inputs, timeoutMs, signal);
+      return provider.embed(inputs, timeoutMs, signal, purpose);
     },
   };
 }

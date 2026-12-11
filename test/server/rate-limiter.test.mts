@@ -61,15 +61,15 @@ it('waits for the limiter before every provider request, including one-input ret
   expect(limited.model).toBe('m');
   const { signal } = new AbortController();
   await expect(limited.embed(['abcdef', 'abc'], 1000, signal)).resolves.toEqual([[1], [1]]);
-  await limited.embed(['abcd', ''], 1000);
+  await limited.embed(['abcd', ''], 1000, undefined, 'query');
   // Tokens are estimated on the high side: one per three characters, rounded up per input.
   expect(acquire.mock.calls).toEqual([
     [3, signal],
     [2, undefined],
   ]);
   expect(embed.mock.calls).toEqual([
-    [['abcdef', 'abc'], 1000, signal],
-    [['abcd', ''], 1000, undefined],
+    [['abcdef', 'abc'], 1000, signal, undefined],
+    [['abcd', ''], 1000, undefined, 'query'],
   ]);
 });
 

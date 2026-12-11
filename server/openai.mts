@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { ProviderError } from './embeddings.mjs';
+import { ProviderError, embeddingDimensions } from './embeddings.mjs';
 import type { EmbeddingProvider } from './embeddings.mjs';
 
-const embeddingDimensions = 1536;
 const apiBase = 'https://api.openai.com';
 const embeddingsBody = z.object({
   data: z.array(

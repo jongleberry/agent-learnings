@@ -8,6 +8,8 @@ import type { EmbeddingConfig } from './embedding-config.mjs';
 import { EmbeddingQueues, connectionFromUrl, queuePrefix } from './embedding-queues.mjs';
 import { EmbeddingStore } from './embedding-store.mjs';
 import { queryEmbedder } from './embeddings.mjs';
+import type { EmbeddingProvider } from './embeddings.mjs';
+import { geminiEmbeddings } from './gemini.mjs';
 import { learningLimitsSchema } from './learning-limits.mjs';
 import { openAIEmbeddings } from './openai.mjs';
 import { Store } from './store.mjs';
@@ -17,7 +19,19 @@ const envSchema = z.object({
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   OPENAI_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
 });
+type Env = z.output<typeof envSchema>;
+
+/** The key each provider reads, named in errors. */
+const keyNames = { openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY' } as const;
+
+/** The configured provider, or nothing when its API key is not set. */
+function embeddingProvider(env: Env, config: EmbeddingConfig): EmbeddingProvider | undefined {
+  if (config.provider === 'gemini')
+    return env.GEMINI_API_KEY ? geminiEmbeddings(env.GEMINI_API_KEY, config.model) : undefined;
+  return env.OPENAI_API_KEY ? openAIEmbeddings(env.OPENAI_API_KEY, config.model) : undefined;
+}
 const commandSchema = z.union([
   z.tuple([]),
   z.tuple([z.literal('migrate')]),
@@ -36,7 +50,7 @@ async function main() {
     statement_timeout: 10000,
   });
   if (command === 'worker') {
-    await runWorker(pool, env.OPENAI_API_KEY, embedding);
+    await runWorker(pool, embeddingProvider(env, embedding), embedding);
     return;
   }
   const store = new Store(pool);
@@ -54,9 +68,7 @@ async function main() {
     }
     return;
   }
-  const provider = env.OPENAI_API_KEY
-    ? openAIEmbeddings(env.OPENAI_API_KEY, embedding.model)
-    : undefined;
+  const provider = embeddingProvider(env, embedding);
   const queues = embedding.valkeyUrl
     ? new EmbeddingQueues(connectionFromUrl(embedding.valkeyUrl), queuePrefix)
     : undefined;
@@ -100,10 +112,14 @@ async function main() {
 }
 
 /** Runs the embedding worker until a signal asks it to stop. */
-async function runWorker(pool: Pool, apiKey: string | undefined, config: EmbeddingConfig) {
-  if (!apiKey || !config.valkeyUrl) {
+async function runWorker(
+  pool: Pool,
+  provider: EmbeddingProvider | undefined,
+  config: EmbeddingConfig,
+) {
+  if (!provider || !config.valkeyUrl) {
     await pool.end();
-    throw new Error('Set OPENAI_API_KEY and VALKEY_URL to run the worker');
+    throw new Error(`Set ${keyNames[config.provider]} and VALKEY_URL to run the worker`);
   }
   // Loaded here so the API process never imports the worker.
   const { startEmbeddingWorker } = await import('./embedding-worker.mjs');
@@ -111,7 +127,7 @@ async function runWorker(pool: Pool, apiKey: string | undefined, config: Embeddi
     connection: connectionFromUrl(config.valkeyUrl),
     prefix: queuePrefix,
     store: new EmbeddingStore(pool),
-    provider: openAIEmbeddings(apiKey, config.model),
+    provider,
     config,
   }).catch(async (error: unknown) => {
     // The worker closed its consumers and queues; release the pool so the process exits non-zero.

@@ -44,8 +44,8 @@ prune takes up to 100000 files in 16 MiB. On HTTP 413 only a search may be split
 over fewer paths. Never split add, update, or prune: a split update saves only some of its paths,
 and a partial file list reports live learnings as stale. Send one smaller complete request, or
 stop. From an unmerged branch, do not update or archive a default-branch learning. With
-embeddings enabled, semanticSearch text is sent to OpenAI: put no secret or personal data in any
-argument.
+embeddings enabled, semanticSearch text is sent to the embedding provider (OpenAI or Gemini): put
+no secret or personal data in any argument.
 
 prune only reports: it reads the repository's file list from stdin, one path per line, and
 prints the learnings with a saved path that matches none of them. Update or archive what it

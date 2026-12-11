@@ -62,6 +62,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/voucha_tmp_agent_learnings_test');
   vi.stubEnv('OPENAI_API_KEY', undefined);
+  vi.stubEnv('GEMINI_API_KEY', undefined);
+  vi.stubEnv('EMBEDDING_PROVIDER', undefined);
+  vi.stubEnv('EMBEDDING_MODEL', undefined);
+  vi.stubEnv('EMBEDDING_REQUEST_SIZE', undefined);
   vi.stubEnv('VALKEY_URL', undefined);
   vi.stubEnv('HOST', undefined);
   vi.stubEnv('PORT', undefined);
@@ -177,6 +181,46 @@ it('runs the embedding worker until a signal and then closes it and the pool', a
   process.emit('SIGINT');
   await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
   expect(mocks.closeWorker).toHaveBeenCalledOnce();
+});
+
+it('runs the worker on Gemini when EMBEDDING_PROVIDER is gemini', async () => {
+  vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
+  vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
+  vi.stubEnv('GEMINI_API_KEY', 'fixture-key');
+  await boot('worker');
+  expect(await output.promise).toMatch(/worker running/);
+  const options = mocks.startWorker.mock.calls[0]![0];
+  expect(options.config.provider).toBe('gemini');
+  expect(options.provider.model).toBe('gemini-embedding-001');
+  process.emit('SIGINT');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
+});
+
+it('names the Gemini key when the worker runs on Gemini without it', async () => {
+  vi.stubEnv('VALKEY_URL', 'redis://valkey.test');
+  vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
+  vi.stubEnv('OPENAI_API_KEY', 'fixture-key');
+  await boot('worker');
+  expect(await reported.promise).toBe('Set GEMINI_API_KEY and VALKEY_URL to run the worker');
+  expect(mocks.startWorker).not.toHaveBeenCalled();
+});
+
+it('embeds queries on the API with Gemini, and with no OpenAI key needed', async () => {
+  vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
+  vi.stubEnv('GEMINI_API_KEY', 'fixture-key');
+  await boot();
+  await output.promise;
+  expect(mocks.createApi.mock.calls[0]![1]!.embed).toBeTypeOf('function');
+  process.emit('SIGTERM');
+  await vi.waitFor(() => expect(mocks.end).toHaveBeenCalledOnce());
+});
+
+it('refuses a Gemini request size over its batch limit', async () => {
+  vi.stubEnv('EMBEDDING_PROVIDER', 'gemini');
+  vi.stubEnv('EMBEDDING_REQUEST_SIZE', '101');
+  await boot('migrate');
+  expect(await reported.promise).toMatchObject([{ path: ['EMBEDDING_REQUEST_SIZE'] }]);
+  expect(mocks.migrate).not.toHaveBeenCalled();
 });
 
 it('releases the pool and fails the process when the worker cannot start', async () => {
