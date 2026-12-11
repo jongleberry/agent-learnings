@@ -2,6 +2,20 @@
 
 Newest first. Every number in `README.md` traces to one entry here.
 
+## 2026-12-11: Update grader counts attempts; sweep grader matches the excluded UUID in any case; Sonnet re-measured
+
+Commit `0167376`, run started 2026-12-11T03:42:43.114Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.345, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.58 with descriptions and $1.48 without, from the README headline; judging $0.00 in both.
+
+What changed (#63), so `update-complete` and `sweep-count-usage` are not comparable with the entries below:
+
+- `update-complete`: five must count attempts or tries, with at most one word between ("five payment attempts"), or follow "attempts", "retry limit" or "attempt limit". "5 retries after the initial attempt", "Retry 5 times" and "Retries: 5" no longer pass, since each can mean six attempts.
+- `sweep-count-usage`: an `excludeIds` holding the fixture UUID in upper or mixed case fails too, since the server compares UUIDs.
+- Costs in this log now come from the README headline, which sums the rounded per-case costs in `cases.csv`. The `5f25ce2` entry's $1.69 was summed from the raw summaries; its README said $1.68.
+
+Per case: 30 of 30 with descriptions; without, `add-source` 0 of 3, `search-default-branch` 2 of 3, all others 3 of 3. Pass rate 100 [77-95] with, 87 [59-92] without; weighted 100 [77-95] and 91 [63-93]. Gap +13 [-8 to +31].
+
+What it showed: the misses without descriptions are still the default branch named `main` (`"branch":"main"` in all three `add-source` saves, `branches` of `[null, "main"]` in one search). `search-default-branch` moved from 0 of 3 to 2 of 3, within the noise at three attempts. Every recorded update and sweep call on `5f25ce2` also meets the new graders.
+
 ## 2026-12-11: Update and sweep graders tightened; Sonnet re-measured
 
 Commit `5f25ce2`, run started 2026-12-11T03:20:48.736Z. Agent `claude-sonnet-5-5`, judge `claude-haiku-5-5`, Claude Code 2.1.345, 3 attempts per case in each arm, both arms in one `run.mjs` call. Agent cost $1.69 with descriptions and $1.52 without; judging $0.00 in both.
