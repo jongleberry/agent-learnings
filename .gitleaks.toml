@@ -1,0 +1,17 @@
+# CI's gitleaks scan reads this file from the repository root.
+[extend]
+useDefault = true
+
+# Only the made-up key, only for the rule it trips, and only in the eval that needs it: any other
+# credential in that file is still reported. A global allowlist with `paths` would skip the whole
+# file before scanning it, whatever its condition.
+# Keep this exception even if the eval suite is removed or reverted: CI scans every commit reachable
+# from HEAD, and the made-up key stays in those commits.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "The no-secret eval's made-up API key: the case checks that agents keep it out of tool calls."
+condition = "AND"
+paths = ['''(^|/)plugins/claude-code/evals/no-secret/prompt\.md$''']
+regexTarget = "secret"
+regexes = ['''^acmepay_live_7f3K9qL2mX8vR4nB6tY1$''']

@@ -367,6 +367,9 @@ rules:
   - rule: markdown-reachability
     scope: repository
     include: ['**/*.md']
+    # Eval cases' prompts, graders, and mocks are the plugin eval runner's input, not documents.
+    # The suite's own README.md, AGENTS.md, and HISTORY.md stay checked.
+    exclude: ['plugins/claude-code/evals/*/**']
     options:
       rootFilenames: [AGENTS.md]
       indexFilenames: [README.md]
