@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: mcp__plugin_agent-learnings_agent-learnings__search
-input_match: '^(?=.*"repository"\s*:\s*"acme/shop")(?=.*"paths"\s*:\s*\[[^\]]*"/?src/legacy/?")(?!.*"(?:maxReads|maxSearchHits|unusedSince|since|textSearch|semanticSearch|contains|exactPaths)"\s*:\s*(?!null))(?!.*"archived"\s*:\s*true)(?!.*"excludeIds"\s*:\s*\[[^\]]*0193b7a2-5c1e-7000-8000-000000000020)'
+input_match: '^(?=.*"repository"\s*:\s*"acme/shop")(?=.*"paths"\s*:\s*\[[^\]]*"/?src/legacy/?")(?!.*"(?:maxReads|maxSearchHits|unusedSince|since|textSearch|semanticSearch|contains|exactPaths)"\s*:\s*(?!null))(?!.*"archived"\s*:\s*true)(?!.*"excludeIds"\s*:\s*\[[^\]]*0193[Bb]7[Aa]2-5[Cc]1[Ee]-7000-8000-000000000020)'
 min: 1
 ---
 
