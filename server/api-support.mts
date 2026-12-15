@@ -13,7 +13,7 @@ export async function parseBody<T>(context: Context<ApiEnv>, schema: z.ZodType<T
   }
   let value: unknown;
   try {
-    value = await context.req.json<unknown>();
+    value = await context.req.json();
   } catch (cause) {
     throw new HTTPException(400, { message: 'Invalid JSON', cause });
   }
