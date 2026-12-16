@@ -43,7 +43,7 @@
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "5.1.2",
     "dependency-cruiser": "18.9.1",
-    "knip": "6.53.0",
+    "knip": "6.54.0",
     "no-mistakes": "0.109.140",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
