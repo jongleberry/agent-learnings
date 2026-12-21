@@ -28,14 +28,23 @@ export interface Learning extends LearningInput {
   links: Link[];
   usage: Usage;
 }
-/** A linked learning as search shows it: who it is and why it is linked, never its content. */
-interface LinkSummary {
-  learningId: string;
-  title: string;
-  reason: string;
-  /** `outgoing` when this learning links to the other, `incoming` when the other links here. */
-  direction: 'outgoing' | 'incoming';
-}
+/**
+ * A linked learning as search shows it: who it is and why it is linked, never its content. A pair
+ * linked both ways is one `mutual` entry carrying both reasons.
+ */
+type LinkSummary = { learningId: string; title: string } & (
+  | {
+      /** `outgoing` when this learning links to the other, `incoming` when the other links here. */
+      direction: 'outgoing' | 'incoming';
+      reason: string;
+    }
+  | {
+      /** Each learning links to the other. */
+      direction: 'mutual';
+      /** `outgoing` is this learning's reason for its link, `incoming` the other's. */
+      reasons: { outgoing: string; incoming: string };
+    }
+);
 /** A search result: the description stands in for the Markdown, which `get` returns. */
 export interface LearningSummary {
   id: string;
