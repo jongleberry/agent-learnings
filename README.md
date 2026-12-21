@@ -1,8 +1,55 @@
 # Agent Learnings
 
-Share repository lessons between coding agents. Search before planning or reviewing, and save verified gotchas with the files they apply to and the evidence behind them.
+Structured memory about your codebases, for your coding agents. Like the repository knowledge that hosted code reviewers such as CodeRabbit and Greptile build up, but your own agents read it while they plan and implement, not only at review time. Every agent and code reviewer you run adds to it: they search it before working on a file, and save the gotchas they verified, with the files they apply to and the evidence behind them.
 
-Agent Learnings runs locally or in the cloud. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with the pgvector and pg_trgm extensions. The Compose database image ships both, and `migrate` creates them. On another server, install the PostgreSQL contrib package if the pg_trgm extension files are missing. If the migrating role cannot create the extension, have a privileged role run `CREATE EXTENSION pg_trgm` in the target database before running `migrate`.
+It is not a general memory system. Every learning belongs to a repository and is scoped to paths in it, so an agent finds what applies to the files it is about to change. Use it with the `agent-journaling` plugin from the [`ratchet-stack`](https://github.com/jongleberry/ratchet-stack) marketplace, which journals what sessions find to [agent-blackboard](https://github.com/jongleberry/agent-blackboard) and promotes what holds up into learnings here.
+
+Agent Learnings is a self-hosted service for one owner's agents, run on your own machines. It includes a REST API, a CLI, a stdio MCP server, and Claude Code and Codex plugins. It requires Node.js 26 or newer and PostgreSQL 18 or newer with the pgvector and pg_trgm extensions. The Compose database image ships both, and `migrate` creates them. On another server, install the PostgreSQL contrib package if the pg_trgm extension files are missing. If the migrating role cannot create the extension, have a privileged role run `CREATE EXTENSION pg_trgm` in the target database before running `migrate`.
+
+## What a learning looks like
+
+An agent saves a learning with the files it applies to, a short title and description, the full guidance in Markdown, and where it came from:
+
+```json
+{
+  "repository": "example/payments",
+  "paths": ["/src/payments/", "/**/*.retry.test.ts"],
+  "title": "Reuse the idempotency key when retrying a charge",
+  "description": "A retry with a new key charges the card twice. Pass the key from the first attempt.",
+  "markdown": "Applies to every retry of `charge()`...\n\nEvidence: the duplicate charge in #412.",
+  "source": { "harness": "claude-code", "model": "claude-opus-5-5", "sessionId": "…", "pr": 412 },
+  "branch": null
+}
+```
+
+A search for `/src/payments/charge.ts` returns it, because its `/src/payments/` scope covers that file. Search returns the description, not the Markdown, along with the links to related learnings and how often it was used; the agent fetches the Markdown of the ones it needs by id:
+
+```json
+{
+  "id": "0193f1c2-…",
+  "repository": "example/payments",
+  "paths": ["/src/payments/", "/**/*.retry.test.ts"],
+  "title": "Reuse the idempotency key when retrying a charge",
+  "description": "A retry with a new key charges the card twice. Pass the key from the first attempt.",
+  "branch": null,
+  "version": 2,
+  "archived": false,
+  "createdAt": "2026-11-02T18:04:11.000Z",
+  "updatedAt": "2026-12-01T09:30:00.000Z",
+  "matchedPaths": ["/src/payments/"],
+  "links": [
+    {
+      "learningId": "0193f1d8-…",
+      "title": "Charges go through the queue, never inline",
+      "reason": "Both apply to the retry path",
+      "direction": "outgoing"
+    }
+  ],
+  "usage": { "searchHits": 14, "reads": 5, "lastUsedAt": "2026-12-18" }
+}
+```
+
+Every edit makes a new version, kept in the learning's history with a note on what changed. A learning on `branch` describes a change not yet merged. Merging the pull request does not change it: an agent promotes it by updating it with `branch: null` and the merge commit as `source.commit`. Search can also filter by text, rank by meaning with embeddings from OpenAI or Gemini, and find learnings nobody uses. To find learnings whose paths no longer exist, send the checkout's file list to `prune` (below). The [HTTP API](docs/api.md) covers every field.
 
 ## Run locally
 
@@ -38,6 +85,8 @@ Leave `worker` out of the last command when the embedding provider's key (`OPENA
 The API caps a learning's title at `LEARNING_TITLE_MAX_CHARACTERS` (default 100, at most 1000) and its description at `LEARNING_DESCRIPTION_MAX_CHARACTERS` (default 500, at most 4000).
 
 ### Semantic search and the embedding worker
+
+`semanticSearch` works with OpenAI or Gemini embeddings. Learnings that have no vector, such as those saved before you set a key or switched providers or models, are backfilled in batches: the worker's sweep queues them, and it embeds up to `EMBEDDING_REQUEST_SIZE` learnings per request, paced by your rate limits.
 
 Embeddings are written by a separate worker process through a [Valkey](https://valkey.io/) queue (glide-mq). The API queues each saved version for indexing, so a create or revision never waits on the embedding provider. The only synchronous embedding call is a search with `semanticSearch`, which embeds its query. The API caches each query vector by model and the SHA-256 of the query text (never the text itself) in `query_embeddings`, kept forever, so a repeated query makes no provider call.
 
