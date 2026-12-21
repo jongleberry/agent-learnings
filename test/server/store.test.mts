@@ -202,6 +202,35 @@ dbTest(
       { learningId: first.id, title: first.title, reason, direction: 'incoming' },
       { learningId: last.id, title: last.title, reason: 'Follow-up', direction: 'outgoing' },
     ]);
+
+    // Linked back, the pair is one mutual entry on each side, with each side's reason in place.
+    expect(await store.link(last.id, middle.id, 'Prerequisite', archiveSource, machine)).toBe(true);
+    const linksOf = async (id: string) =>
+      (await store.search({ repository, exactPaths: middle.paths })).results.find(
+        (result) => result.id === id,
+      )?.links;
+    expect(await linksOf(middle.id)).toEqual([
+      { learningId: first.id, title: first.title, reason, direction: 'incoming' },
+      {
+        learningId: last.id,
+        title: last.title,
+        direction: 'mutual',
+        reasons: { outgoing: 'Follow-up', incoming: 'Prerequisite' },
+      },
+    ]);
+    expect(await linksOf(last.id)).toEqual([
+      {
+        learningId: middle.id,
+        title: middle.title,
+        direction: 'mutual',
+        reasons: { outgoing: 'Prerequisite', incoming: 'Follow-up' },
+      },
+    ]);
+    // get keeps both links as their own records.
+    expect((await store.get(last.id))?.links.map(({ fromId, toId }) => [fromId, toId])).toEqual([
+      [middle.id, last.id],
+      [last.id, middle.id],
+    ]);
   },
 );
 
