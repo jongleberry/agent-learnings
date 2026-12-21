@@ -49,7 +49,7 @@ A search for `/src/payments/charge.ts` returns it, because its `/src/payments/` 
 }
 ```
 
-Every edit makes a new version, kept in the learning's history with a note on what changed. A learning on `branch` describes a change not yet merged, and is promoted to the default branch when its pull request merges. Search can also filter by text, rank by meaning with embeddings from OpenAI or Gemini, and find learnings nobody uses or whose paths no longer exist. The [HTTP API](docs/api.md) covers every field.
+Every edit makes a new version, kept in the learning's history with a note on what changed. A learning on `branch` describes a change not yet merged. Merging the pull request does not change it: an agent promotes it by updating it with `branch: null` and the merge commit as `source.commit`. Search can also filter by text, rank by meaning with embeddings from OpenAI or Gemini, and find learnings nobody uses. To find learnings whose paths no longer exist, send the checkout's file list to `prune` (below). The [HTTP API](docs/api.md) covers every field.
 
 ## Run locally
 
