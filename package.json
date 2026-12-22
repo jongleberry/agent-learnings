@@ -31,7 +31,7 @@
     "schema:catalog": "no-mistakes postgres catalog --connection-env DATABASE_URL --schema public --search-path-schema pg_catalog --search-path-schema public --current-database agent_learnings --output server/schema-catalog.json"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "@modelcontextprotocol/sdk": "1.32.2",
     "glide-mq": "0.20.0",
     "hono": "5.0.3",
