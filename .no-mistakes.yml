@@ -104,7 +104,6 @@ rules:
     options:
       executorNames: []
       sqlInclude: ['server/sql/*.sql']
-      schemaCatalogPath: server/schema-catalog.json
   - rule: postgres-lock-written-rows-only
     scope: repository
     exclude: ['server/sql/migrations/**', 'server/sql/fragments/**']
