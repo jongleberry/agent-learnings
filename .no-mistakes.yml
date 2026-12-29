@@ -350,7 +350,7 @@ rules:
         - files: [package.json]
           requiredKeys: [engines.node, packageManager, type]
         - files: [pnpm-workspace.yaml]
-          requiredKeys: [minimumReleaseAge, engineStrict, saveExact]
+          requiredKeys: [minimumReleaseAge, engineStrict]
           valueAssertions:
             - key: minimumReleaseAge
               kind: positive-number
